@@ -1,20 +1,17 @@
 import 'dart:ui' as ui;
-
 import 'package:flutter/material.dart';
-import 'package:flutter/widget_previews.dart';
 import 'package:track/local_storage_repository.dart';
 import 'package:track/screens/firsthabit.dart';
-import 'package:track/theme/colors.dart';
 import 'package:track/widgets/nextbutton.dart';
 
-class welcomePage extends StatefulWidget {
-  const welcomePage({super.key});
+class WelcomePage extends StatefulWidget {
+  const WelcomePage({super.key});
 
   @override
-  State<welcomePage> createState() => _welcomePageState();
+  State<WelcomePage> createState() => _WelcomePageState();
 }
 
-class _welcomePageState extends State<welcomePage> {
+class _WelcomePageState extends State<WelcomePage> {
   
   @override
   
@@ -32,7 +29,7 @@ class _welcomePageState extends State<welcomePage> {
               width:150,
               height:150,
               decoration:BoxDecoration(
-                color:Colors.green.withOpacity(0.2)
+                color:Colors.green.withValues(alpha: 0.5)
               )
             )
           ),
@@ -43,7 +40,7 @@ class _welcomePageState extends State<welcomePage> {
               width:150,
               height:150,
               decoration:BoxDecoration(
-                color:Colors.green.withOpacity(0.2)
+                color:Colors.green.withValues(alpha: 0.5)
               )
             )
           ),
@@ -54,7 +51,7 @@ class _welcomePageState extends State<welcomePage> {
           
           
           Column(
-            crossAxisAlignment: .start,
+            crossAxisAlignment: CrossAxisAlignment.start,
             
           children: [
             SizedBox(height: 60,),
@@ -65,15 +62,16 @@ class _welcomePageState extends State<welcomePage> {
             ),
             Spacer(),
           
-            Center(child: NextButton(pressed:(){
+            Center(child: NextButton(pressed:()async{
 
-              LocalStorageRepository.setBool("newuser",false).then((value) {
-              Navigator.push(context, 
-              MaterialPageRoute(builder: (context)=>FirstHabit()));
+              await LocalStorageRepository.setBool("newuser", false);
+  
+              // 2. STOP HERE if the widget is gone
+              if (!mounted) return; // ← This line prevents the crash
               
-  }
-              );
-              })),
+              // 3. Only reach this line if the widget is still alive
+              Navigator.push(context, MaterialPageRoute(builder: (context) => FirstHabit()));
+                          })),
             SizedBox(height: 30)
           ],
                   ),

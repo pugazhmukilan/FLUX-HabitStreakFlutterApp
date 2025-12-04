@@ -47,11 +47,11 @@ class _FirstHabitState extends State<FirstHabit> {
               controller: firsthabit,
               
               decoration: InputDecoration(
-                fillColor: AppColors.green1.withOpacity(0.6),
+                fillColor: AppColors.green1.withValues(alpha: 0.5),
 
-                focusColor: AppColors.green2.withOpacity(0.2),
+                focusColor: AppColors.green2.withValues(alpha: 0.5),
                 hintText: "Eg: Drink Water",
-                hintStyle: TextStyle(fontFamily:"schibstedGrotesk",fontSize: 14,color: Colors.grey.withOpacity(0.5)),
+                hintStyle: TextStyle(fontFamily:"schibstedGrotesk",fontSize: 14,color: Colors.grey.withValues(alpha: 0.5)),
                 contentPadding: EdgeInsets.symmetric(vertical: 20,horizontal: 20),
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(15),
@@ -63,7 +63,7 @@ class _FirstHabitState extends State<FirstHabit> {
                
                   borderRadius: BorderRadius.circular(15),
                   borderSide: BorderSide(
-                    color: AppColors.green2.withOpacity(  0.5),
+                    color: AppColors.green2.withValues(alpha: 0.5),
                   )
                 ),
 

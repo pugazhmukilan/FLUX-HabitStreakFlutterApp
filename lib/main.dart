@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:hive/hive.dart';
+
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:track/Models/habithive.dart';
 import 'package:track/bloc/habit_bloc.dart';
@@ -45,7 +45,7 @@ class MyApp extends StatelessWidget {
           title: 'Flutter Demo',
           theme: state is ThemeDark ? AppTheme.darkTheme : AppTheme.lightTheme,
 
-          home: newuser!? welcomePage(): Home(),
+          home: newuser!? WelcomePage(): Home(),
         );
       },
     );

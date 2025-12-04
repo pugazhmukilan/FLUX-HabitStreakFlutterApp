@@ -2,12 +2,13 @@
 import 'package:flutter/material.dart';
 import 'package:track/theme/colors.dart';
 
+// ignore: must_be_immutable
 class NewHabitButton extends StatelessWidget {
-  BuildContext Context;
+  BuildContext context;
   final Function()? onTap;
    NewHabitButton({
     super.key,
-    required this.Context,
+    required this.context,
     required this.onTap,
   });
 
@@ -18,7 +19,7 @@ class NewHabitButton extends StatelessWidget {
       child: Container(
        
        decoration: BoxDecoration(
-         color: Theme.of(Context).brightness == Brightness.light? AppColors.greylight : AppColors.greydark,
+         color: Theme.of(context).brightness == Brightness.light? AppColors.greylight : AppColors.greydark,
          borderRadius: BorderRadius.circular(8),
          //border: Border.all(color: AppColors.greenprimary.withOpacity(0.5),width: 1.5)
          ),

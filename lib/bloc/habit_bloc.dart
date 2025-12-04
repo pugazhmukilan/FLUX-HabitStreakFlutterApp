@@ -29,7 +29,9 @@ class HabitBloc extends Bloc<HabitEvent, HabitState> {
     });
 
     on<AddHabit>((event, emit) {
-      final newHabit = Habit(isDone: false, lastUpdated: DateTime.now());
+      final now = DateTime.now();
+      final today = DateTime(now.year, now.month, now.day);
+      final newHabit = Habit(isDone: false, lastUpdated:today, currentStreak: 0, highestStreak: 0,  lastStreakUpdate: today.subtract(Duration(days:1)));
       habitBox.put(event.habitName, newHabit);
       add(GetHabit()); // Reload all data and update UI
     });
@@ -44,17 +46,38 @@ class HabitBloc extends Bloc<HabitEvent, HabitState> {
 
       if (habit != null && !habit.isDone) {
         // 1. Update and save the habit object
-        habit.setisdonetotrue();
-        habit.updatedate();
-        habit.save(); // Persist changes to the habit in the box
+         // Persist changes to the habit in the box
 
         // 2. Update the heatmap data for today
         final now = DateTime.now();
         final today = DateTime(now.year, now.month, now.day);
         final todayKey = "${today.year}-${today.month.toString().padLeft(2, '0')}-${today.day.toString().padLeft(2, '0')}";
+        final yesterday = today.subtract(const Duration(days: 1));
+        //print the lastupdate data
+        print("Habit '${event.habitName}' last updated on: ${habit.lastUpdated}");
+
+      
+        // --------- Update current streak ---------///
+        if(habit.lastStreakUpdate.isBefore(today)){
+          habit.currentStreak += 1;
+        }
+        else{
+          habit.currentStreak = 1;
+        }
+        
+
+        // --------- Update highest streak if needed ---------///
+        if(habit.currentStreak > habit.highestStreak){
+          habit.highestStreak = habit.currentStreak;
+          print("New highest streak! ${habit.highestStreak}");
+        }
+
+        habit.setisdonetotrue();
+        habit.updatedate();
+        habit.save();
 
         // Get current count for today, default to 0, then increment
-        int completedToday = heatmapBox.get(todayKey, defaultValue: 0) ?? 0;
+        int completedToday =  heatmapBox.get(todayKey) ?? 0;
         completedToday++;
         heatmapBox.put(todayKey, completedToday);
 
@@ -67,21 +90,40 @@ class HabitBloc extends Bloc<HabitEvent, HabitState> {
     });
   }
 
-  void _refreshthehabits() {
+  void _refreshthehabits() async{
     print("\n--- 🔄 Running Daily Habit Refresh 🔄 ---");
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
+    final yesterday = today.subtract(const Duration(days: 1));
     print("Today's Date (for comparison): $today\n");
 
     // Reset all habits if the day has changed
     for (var key in habitBox.keys) {
       final habit = habitBox.get(key);
-      if (habit != null && habit.lastUpdated.isBefore(today)) {
-        print("     ❗️ RESETTING '$key'. Last update was before today.");
-        habit.setisdonetofalse();
-        habit.updatedate();
-        habit.save(); // Save the reset state
-        print("     ✨ '$key' is now: isDone=${habit.isDone}, lastUpdated=${habit.lastUpdated}\n");
+
+      if (habit != null) {
+        bool changesMade = false;
+
+        // Reset isDone if the day has changed
+        if (habit.isDone && habit.lastUpdated.isBefore(today)) {
+          print("     ❗️ RESETTING '$key'. Last update was before today.");
+          habit.setisdonetofalse();
+          habit.updatedate();
+          changesMade = true;
+          print("     ✨ '$key' is now: isDone=${habit.isDone}, lastUpdated=${habit.lastUpdated}\n");
+        }
+
+        // Check for streak break and reset current streak if needed
+        if (habit.lastUpdated.isBefore(yesterday) && habit.currentStreak > 0) {
+          print("     🔥 STREAK BROKEN for '$key'. Resetting current streak to 0.");
+          habit.currentStreak = 0;
+          changesMade = true; // Mark that we made changes
+        }
+
+        // FIX: Save only if changes were made
+        if (changesMade) {
+          habit.save();
+        }
       }
     }
     print("--- ✅ Habit Refresh Complete ✅ ---\n");

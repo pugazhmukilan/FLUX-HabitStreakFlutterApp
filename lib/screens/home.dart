@@ -1,4 +1,4 @@
-import 'dart:ui';
+
 
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -8,6 +8,7 @@ import 'package:track/bloc/theme_bloc.dart';
 import 'package:track/theme/colors.dart';
 import 'package:contribution_heatmap/contribution_heatmap.dart';
 import 'package:track/widgets/newhabitbutton.dart';
+import 'package:track/widgets/streakWidget.dart';
 
 class Home extends StatefulWidget {
   const Home({super.key});
@@ -126,7 +127,7 @@ class _HomeState extends State<Home> {
                   ),
                   entries: heatmapEntries, // Use data from the state
                   onCellTap: (date, value) {
-                    print("Tapped $date → $value");
+                    //print("Tapped $date → $value");
                   },
                 ),
               ),
@@ -148,7 +149,7 @@ class _HomeState extends State<Home> {
                       ),
                     ),
                     NewHabitButton(
-                      Context: context,
+                      context: context,
                       onTap: () {
                         showtextbox(
                           context: context,
@@ -172,10 +173,13 @@ class _HomeState extends State<Home> {
                         itemBuilder: (context, index) {
                           final habitEntry = habitEntries[index];
                           final habitName = habitEntry.key;
-                          final habitData = habitEntry.value as Habit;
+                          final habitData = habitEntry.value;
                           final isDone = habitData.isDone;
+                          final currentStreak = habitData.currentStreak;
+                          final highestStreak = habitData.highestStreak;
 
                           return ListTile(
+                            isThreeLine: false,
                             enabled: !isDone,
                             title: Text(
                               habitName,
@@ -186,6 +190,21 @@ class _HomeState extends State<Home> {
                                 decoration: isDone ? TextDecoration.lineThrough : TextDecoration.none,
                                 color: isDone ? Colors.grey : null,
                               ),
+                            ),
+
+
+                            subtitle: Row(
+                              mainAxisAlignment: .start,
+                              crossAxisAlignment: .center,
+                              children:[
+                                streakwidget(text: "Highest",isDone: isDone, streakcount: highestStreak, emogipath: "assets/fireorange.png",),
+                                
+
+                                SizedBox(width: 16,),
+                                
+
+                                streakwidget(text: "Current",isDone: isDone, streakcount: currentStreak, emogipath: isDone ? "assets/firegreen.png":"assets/firegrey.png",)
+                              ]
                             ),
                             trailing: Row(
                               mainAxisSize: MainAxisSize.min,
@@ -247,7 +266,7 @@ class _HomeState extends State<Home> {
                   ),
                   entries: heatmapEntries, // Use data from the state
                   onCellTap: (date, value) {
-                    print("Tapped $date → $value");
+                    //print("Tapped $date → $value");
                   },
                 ),
               ),
@@ -269,7 +288,7 @@ class _HomeState extends State<Home> {
                       ),
                     ),
                     NewHabitButton(
-                      Context: context,
+                      context: context,
                       onTap: () {
                         showtextbox(
                           context: context,
@@ -293,7 +312,7 @@ class _HomeState extends State<Home> {
                         itemBuilder: (context, index) {
                           final habitEntry = habitEntries[index];
                           final habitName = habitEntry.key;
-                          final habitData = habitEntry.value as Habit;
+                          final habitData = habitEntry.value;
                           final isDone = habitData.isDone;
 
                           return ListTile(
@@ -336,6 +355,7 @@ class _HomeState extends State<Home> {
     );
   }
 }
+
 
 // This function remains unchanged as it is independent of the widget's state
 void showtextbox({
@@ -397,8 +417,8 @@ void showtextbox({
                   fontFamily: "schibstedGrotesk",
                   fontSize: 14,
                   color: Theme.of(context).brightness == Brightness.dark
-                      ? AppColors.greylight.withOpacity(0.5)
-                      : AppColors.greydark.withOpacity(0.5),
+                      ? AppColors.greylight.withValues(alpha: 0.5)
+                      : AppColors.greydark.withValues(alpha: 0.5),
                 ),
                 hintText: 'e.g., Read for 15 minutes',
               ),

@@ -1,26 +1,35 @@
-import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class LocalStorageRepository {
-  static late SharedPreferences _prefs;
+  static SharedPreferences? _preferences;
 
   Future<void> init() async {
-    WidgetsFlutterBinding.ensureInitialized();
-    _prefs = await SharedPreferences.getInstance();
+    _preferences = await SharedPreferences.getInstance();
   }
 
-  static String? getString(String key) => _prefs.getString(key);
-  static Future<void> setString(String key, String value) async => await _prefs.setString(key, value);
+  static Future<bool> setBool(String key, bool value) async {
+    return await _preferences!.setBool(key, value);
+  }
 
-  static bool? getBool(String key) => _prefs.containsKey(key) ? _prefs.getBool(key) : null;
-  static Future<void> setBool(String key, bool value) async => await _prefs.setBool(key, value);
+  static bool? getBool(String key) {
+    return _preferences?.getBool(key);
+  }
 
-  static Future<void> remove(String key) async => await _prefs.remove(key);
-  
-  static Future<bool> getTheme() async => _prefs.getBool('theme')!;
-  static Future<void> setTheme(bool token) async => await _prefs.setBool('theme', token);
- 
-  
-  // Cooking experience methods
+  static Future<bool> setString(String key, String value) async {
+    return await _preferences!.setString(key, value);
+  }
 
+  static String? getString(String key) {
+    return _preferences?.getString(key);
+  }
+
+  // FIX: Handle null safely and provide a default value
+  static bool getTheme() {
+    final themeValue = _preferences?.getBool("isDark");
+    return themeValue ?? false; // Default to light theme if null
+  }
+
+  static Future<bool> setTheme(bool isDark) async {
+    return await _preferences!.setBool("isDark", isDark);
+  }
 }

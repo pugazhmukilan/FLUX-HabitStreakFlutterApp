@@ -10,8 +10,19 @@ class Habit extends HiveObject {
   @HiveField(1)
   late DateTime lastUpdated;
 
+  @HiveField(2)
+  late int currentStreak;
+
+  @HiveField(3)
+  late int highestStreak;
+
+  @HiveField(4)
+  late DateTime lastStreakUpdate;
+
   // Your existing methods are fine. Hive will use the default constructor.
-  Habit({required this.isDone, required this.lastUpdated});
+  Habit({required this.isDone, required this.lastUpdated, this.currentStreak = 0, this.highestStreak = 0 , required this.lastStreakUpdate}) {
+    // Default to a past date if not provided
+  }
 
   void setisdonetotrue() {
     isDone = true;
