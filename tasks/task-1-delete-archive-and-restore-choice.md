@@ -8,5 +8,6 @@
 - [x] Add focused tests and update `docs/current_state.md`.
 - [x] Add theme-visible delete, restore, and archived-name choice dialogs.
 - [x] Add subtle green dialog accents consistent with light/dark app colors.
+- [x] Style the Delete confirmation header light green in light mode and black in dark mode.
 - Validation: archive/reminder tests passed before this visual follow-up; no further tests run per user request.
 - Status: Implemented; visual follow-up formatted but not rerun

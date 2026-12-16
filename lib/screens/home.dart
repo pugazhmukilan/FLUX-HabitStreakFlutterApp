@@ -347,36 +347,94 @@ Future<void> _resolveArchivedHabitConflict(
 ) async {
   final resolution = await showDialog<ArchivedHabitResolution>(
     context: context,
-    builder: (dialogContext) => AlertDialog(
-      title: const Text('Habit already archived'),
-      content: Text(
-        '"${conflict.habitName}" is in your archive. Restore it to keep its '
-        'tracking history, or start fresh to permanently remove the old '
-        'habit and its history.',
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(dialogContext),
-          child: const Text('Cancel'),
-        ),
-        FilledButton.icon(
-          onPressed: () =>
-              Navigator.pop(dialogContext, ArchivedHabitResolution.restore),
-          icon: const Icon(Icons.restore_rounded, size: 18),
-          label: const Text('Restore'),
-        ),
-        OutlinedButton.icon(
-          onPressed: () =>
-              Navigator.pop(dialogContext, ArchivedHabitResolution.startFresh),
-          style: OutlinedButton.styleFrom(
-            foregroundColor: Theme.of(dialogContext).colorScheme.error,
-            side: BorderSide(color: Theme.of(dialogContext).colorScheme.error),
+    builder: (dialogContext) {
+      final isDark = Theme.of(dialogContext).brightness == Brightness.dark;
+      final headerColor = isDark ? AppColors.blackdark : AppColors.green3;
+      final headerTextColor = isDark ? AppColors.greylight : AppColors.greydark;
+      final restoreColor = Theme.of(dialogContext).colorScheme.primary;
+      return AlertDialog(
+        titlePadding: EdgeInsets.zero,
+        title: Container(
+          padding: const EdgeInsets.fromLTRB(24, 20, 24, 16),
+          decoration: BoxDecoration(
+            color: headerColor,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(18)),
           ),
-          icon: const Icon(Icons.restart_alt_rounded, size: 18),
-          label: const Text('Start fresh'),
+          child: Row(
+            children: [
+              Icon(Icons.archive_outlined, color: headerTextColor),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  'Habit already archived',
+                  style: TextStyle(
+                    color: headerTextColor,
+                    fontFamily: 'schibstedGrotesk',
+                    fontSize: 20,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
-      ],
-    ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              '"${conflict.habitName}" is in your archive. Restore it to keep '
+              'its tracking history, or start fresh to permanently remove the '
+              'old habit and its history.',
+            ),
+            const SizedBox(height: 24),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: () => Navigator.pop(dialogContext),
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size.fromHeight(48),
+                    ),
+                    child: const Text('Cancel'),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: () => Navigator.pop(
+                      dialogContext,
+                      ArchivedHabitResolution.restore,
+                    ),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: restoreColor,
+                      side: BorderSide(color: restoreColor),
+                      minimumSize: const Size.fromHeight(48),
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                    ),
+                    child: const Text('Restore', maxLines: 1, softWrap: false),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            FilledButton.icon(
+              onPressed: () => Navigator.pop(
+                dialogContext,
+                ArchivedHabitResolution.startFresh,
+              ),
+              style: FilledButton.styleFrom(
+                backgroundColor: const Color(0xFF0D4F14),
+                foregroundColor: Colors.white,
+                minimumSize: const Size.fromHeight(48),
+              ),
+              icon: const Icon(Icons.restart_alt_rounded, size: 18),
+              label: const Text('Start fresh'),
+            ),
+          ],
+        ),
+      );
+    },
   );
   if (!context.mounted || resolution == null) {
     return;

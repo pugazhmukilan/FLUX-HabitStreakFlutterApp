@@ -90,28 +90,61 @@ class _HabitDetailPageState extends State<HabitDetailPage> {
     final habitName = _habitName;
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Delete habit?'),
-        content: Text(
-          '"$habitName" will be deleted from your active habits and moved to '
-          'Archived in Settings. Its tracking history will be kept, and you '
-          'can restore it later.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dialogContext, true),
-            style: FilledButton.styleFrom(
-              backgroundColor: Theme.of(dialogContext).colorScheme.error,
-              foregroundColor: Theme.of(dialogContext).colorScheme.onError,
+      builder: (dialogContext) {
+        final isDark = Theme.of(dialogContext).brightness == Brightness.dark;
+        final headerColor = isDark ? AppColors.blackdark : AppColors.green3;
+        final headerTextColor = isDark
+            ? AppColors.greylight
+            : AppColors.greydark;
+        return AlertDialog(
+          titlePadding: EdgeInsets.zero,
+          title: Container(
+            padding: const EdgeInsets.fromLTRB(24, 20, 24, 16),
+            decoration: BoxDecoration(
+              color: headerColor,
+              borderRadius: const BorderRadius.vertical(
+                top: Radius.circular(18),
+              ),
             ),
-            child: const Text('Delete'),
+            child: Row(
+              children: [
+                Icon(Icons.delete_outline_rounded, color: headerTextColor),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    'Delete habit?',
+                    style: TextStyle(
+                      color: headerTextColor,
+                      fontFamily: 'schibstedGrotesk',
+                      fontSize: 20,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
-        ],
-      ),
+          content: Text(
+            '"$habitName" will be deleted from your active habits and moved to '
+            'Archived in Settings. Its tracking history will be kept, and you '
+            'can restore it later.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              style: FilledButton.styleFrom(
+                backgroundColor: Theme.of(dialogContext).colorScheme.primary,
+                foregroundColor: Theme.of(dialogContext).colorScheme.onPrimary,
+              ),
+              child: const Text('Delete'),
+            ),
+          ],
+        );
+      },
     );
     if (confirmed == true && mounted) {
       context.read<HabitBloc>().add(ArchiveHabit(habitName));

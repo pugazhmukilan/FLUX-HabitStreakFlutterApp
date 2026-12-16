@@ -9,7 +9,9 @@
   history or start fresh. Start fresh removes the archived record, its logs,
   and its heatmap contributions only after notification cancellation and
   capacity checks succeed. Re-adding an active name keeps the existing habit
-  and applies a newly chosen reminder when provided.
+  and applies a newly chosen reminder when provided. The archived-name dialog
+  uses the theme-aware green/black header, places Cancel and outlined Restore
+  side by side, and has a full-width dark-green Start fresh button below.
 - Per-habit weekday schedule: when creating a habit (onboarding or Home bottom
   sheet) the user picks M T W T F S S. The Habit Detail AppBar menu opens an
   editor for the name, schedule, and reminders. Selecting no days is prevented;
@@ -58,7 +60,8 @@
   `green3` matches the heatmap's lightest green (`#E8F5E8`), and dark-mode
   AppBars use the existing black background. Dialogs use theme-aware surfaces
   and text, subtle green accents, and visible primary, cancel, and destructive
-  actions in both modes.
+  actions in both modes. The Delete confirmation header uses light green in
+  light mode and black in dark mode.
 - Habit Detail reminder summary shows only a bell and "No reminders set" when
   empty; when configured, it shows the bell, "Reminders", and each reminder time.
 - Resilient shared-bloc UI: `HabitLogLoaded` extends `HabitLoaded` and carries the latest habits map and global heatmap entries, so every habit-data state is self-contained. Home and Habit Detail can render the current snapshot even when Flutter coalesces the back-to-back `HabitLoaded`/`HabitLogLoaded` emissions into one rebuild; this keeps the Home heatmap in sync immediately after marking a habit complete. Home still caches the last habit snapshot for non-habit states such as `AnalyticsLoaded`.
