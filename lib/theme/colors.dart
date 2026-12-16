@@ -10,6 +10,7 @@ class AppColors {
   static const Color green1 = Color(0xFF4B9B56);
   static const Color green2 = Color(0xFF6BD278);
   static const Color green3 = Color(0xFFE8F5E8);
+  static const Color greenTick = Color(0xFF36BA3C);
 }
 
 class AppTheme {

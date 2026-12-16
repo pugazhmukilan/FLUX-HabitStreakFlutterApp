@@ -21,6 +21,8 @@
 - Streak tracking with current and highest streaks. Streaks are recalculated
   from logs over scheduled weekdays only, so rest days neither break nor extend
   a streak.
+- Completing a habit from Home or Habit Detail plays the Lottie confetti
+  animation from `assets/animation/habit_complete.json`.
 - GitHub-style contribution heatmap.
 - Home and Habit Detail heatmap date labels select light or dark text per cell
   based on the green cell's luminance, keeping dates legible at every intensity.

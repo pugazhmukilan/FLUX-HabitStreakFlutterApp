@@ -7,6 +7,7 @@ import 'package:track/bloc/habit_bloc.dart';
 import 'package:track/screens/edit_habit.dart';
 import 'package:track/theme/colors.dart';
 import 'package:track/widgets/adaptive_contribution_heatmap.dart';
+import 'package:track/widgets/habit_celebration.dart';
 import 'package:track/widgets/reminder_picker.dart';
 import 'package:track/widgets/streakWidget.dart';
 
@@ -519,6 +520,7 @@ class _HabitDetailPageState extends State<HabitDetailPage> {
                             }
                           : isScheduledToday
                           ? () {
+                              HabitCelebration.show(context);
                               context.read<HabitBloc>().add(
                                 ToggleHabit(_habitName),
                               );

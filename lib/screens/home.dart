@@ -5,6 +5,8 @@ import 'package:track/bloc/habit_bloc.dart';
 import 'package:track/services/notification_service.dart';
 import 'package:track/theme/colors.dart';
 import 'package:track/widgets/newhabitbutton.dart';
+import 'package:track/widgets/habit_celebration.dart';
+import 'package:track/widgets/habit_completion_button.dart';
 import 'package:track/widgets/reminder_picker.dart';
 import 'package:track/widgets/streakWidget.dart';
 import 'package:track/widgets/weekday_selector.dart';
@@ -293,24 +295,13 @@ class _HomeState extends State<Home> {
                                         ),
                                       ],
                                     ),
-                              trailing: IconButton(
-                                tooltip: isDone
-                                    ? 'Completed today'
-                                    : isScheduledToday
-                                    ? 'Mark complete'
-                                    : 'Not scheduled today',
-                                icon: Icon(
-                                  isDone
-                                      ? Icons.check_circle
-                                      : Icons.check_rounded,
-                                  color: isDone
-                                      ? AppColors.greenprimary
-                                      : isScheduledToday
-                                      ? null
-                                      : Colors.grey,
-                                ),
+                              trailing: HabitCompletionButton(
+                                key: ValueKey(habitName),
+                                isDone: isDone,
+                                isScheduledToday: isScheduledToday,
                                 onPressed: isScheduledToday && !isDone
                                     ? () {
+                                        HabitCelebration.show(context);
                                         context.read<HabitBloc>().add(
                                           ToggleHabit(habitName),
                                         );
