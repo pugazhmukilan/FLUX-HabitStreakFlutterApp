@@ -14,17 +14,19 @@ class NextButton extends StatelessWidget {
     return ElevatedButton(
       style: ButtonStyle(
         
-        padding: .all(EdgeInsets.symmetric(vertical: 10,horizontal: 10)),
-        fixedSize: .all(Size(300,70)),
-        shape: .all(RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(20)
-        ))
+        padding: WidgetStateProperty.all(
+          EdgeInsets.symmetric(vertical: 10, horizontal: 10),
+        ),
+        fixedSize: WidgetStateProperty.all(Size(300, 70)),
+        shape: WidgetStateProperty.all(
+          RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        ),
         
       ),
       
       onPressed:pressed,
      child: Row(
-          mainAxisAlignment: .center,
+          mainAxisAlignment: MainAxisAlignment.center,
           children: [
             // Fixed width icon container
             Container(

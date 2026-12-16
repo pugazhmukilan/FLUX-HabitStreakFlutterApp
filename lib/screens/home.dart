@@ -1,14 +1,16 @@
-
-
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:track/Models/habithive.dart';
 import 'package:track/bloc/habit_bloc.dart';
-import 'package:track/bloc/theme_bloc.dart';
+import 'package:track/services/notification_service.dart';
 import 'package:track/theme/colors.dart';
-import 'package:contribution_heatmap/contribution_heatmap.dart';
 import 'package:track/widgets/newhabitbutton.dart';
+import 'package:track/widgets/reminder_picker.dart';
 import 'package:track/widgets/streakWidget.dart';
+import 'package:track/widgets/weekday_selector.dart';
+import 'package:track/screens/habit_detail.dart';
+import 'package:track/screens/settings.dart';
+import 'package:track/widgets/adaptive_contribution_heatmap.dart';
 
 class Home extends StatefulWidget {
   const Home({super.key});
@@ -18,6 +20,9 @@ class Home extends StatefulWidget {
 }
 
 class _HomeState extends State<Home> {
+  HabitLoaded? _lastLoaded;
+  bool _compactView = false;
+
   @override
   void initState() {
     super.initState();
@@ -27,342 +32,372 @@ class _HomeState extends State<Home> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        leadingWidth: 40,
-        leading: Padding(
-          padding: const EdgeInsets.only(left: 16),
-          child: Image.asset("assets/fluxlogo.png", height: 28),
-        ),
-        title: Text(
-          "FLUX",
-          style: TextStyle(
-            fontFamily: "schibstedGrotesk",
-            fontSize: 20,
-            fontWeight: FontWeight.w600,
-            color: Theme.of(context).brightness == Brightness.light
-                ? AppColors.greydark
-                : AppColors.greylight,
+    return BlocListener<HabitBloc, HabitState>(
+      listener: (context, state) {
+        if (state is ArchivedHabitConflict) {
+          _resolveArchivedHabitConflict(context, state);
+          return;
+        }
+        if (state is HabitNotice) {
+          ScaffoldMessenger.of(context)
+            ..hideCurrentSnackBar()
+            ..showSnackBar(SnackBar(content: Text(state.message)));
+        }
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          leadingWidth: 40,
+          leading: Padding(
+            padding: const EdgeInsets.only(left: 16),
+            child: Image.asset("assets/fluxlogo.png", height: 28),
           ),
+          title: Text(
+            "FLUX",
+            style: TextStyle(
+              fontFamily: "schibstedGrotesk",
+              fontSize: 20,
+              fontWeight: FontWeight.w600,
+              color: Theme.of(context).brightness == Brightness.light
+                  ? AppColors.greydark
+                  : AppColors.greylight,
+            ),
+          ),
+          actions: [
+            IconButton(
+              tooltip: 'Settings',
+              icon: const Icon(Icons.settings_outlined),
+              color: Theme.of(context).brightness == Brightness.light
+                  ? AppColors.greydark
+                  : AppColors.greylight,
+              onPressed: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (context) => const SettingsPage()),
+                );
+              },
+            ),
+          ],
         ),
-        actions: [
-          // THEME SWITCH (This is a separate Bloc, so it's fine here)
-          BlocBuilder<ThemeBloc, ThemeState>(
-            builder: (context, state) {
-              return Switch(
-                value: state is ThemeDark,
-                inactiveThumbColor: AppColors.greydark,
-                activeThumbColor: AppColors.greenprimary,
-                splashRadius: 10,
-                onChanged: (_) {
-                  context.read<ThemeBloc>().add(ToggleTheme());
-                },
+        // Use one BlocBuilder to control the entire body
+        body: BlocBuilder<HabitBloc, HabitState>(
+          builder: (context, state) {
+            if (state is HabitLoaded) {
+              _lastLoaded = state;
+            }
+            final data = state is HabitLoaded ? state : _lastLoaded;
+            if (data == null) {
+              return Center(
+                child: CircularProgressIndicator(color: AppColors.greenprimary),
               );
-            },
-          ),
-          // HAMBURGER MENU ICON
-          // IconButton(
-          //   icon: const Icon(Icons.menu_rounded),
-          //   color: Theme.of(context).brightness == Brightness.light
-          //       ? AppColors.greydark
-          //       : AppColors.greylight,
-          //   onPressed: () {
-          //     print("Menu clicked");
-          //   },
-          // ),
-        ],
-      ),
-      // Use one BlocBuilder to control the entire body
-      body: BlocBuilder<HabitBloc, HabitState>(
-        builder: (context, state) {
-          // Show a loading indicator while data is being fetched
-          if (state is HabitInitial) {
-            return Center(
-              child: CircularProgressIndicator(
-                color: AppColors.greenprimary,
-              ),
-            );
-          }
-
-          // Once loaded, extract the data. Provide empty defaults for safety.
-          final habits = (state is HabitLoaded) ? state.habits : <String, Habit>{};
-          final heatmapEntries = (state is HabitLoaded) ? state.heatmapEntries : <ContributionEntry>[];
-          final habitEntries = habits.entries.toList();
-
-          // Build the main UI with the data from the state
-          if(state  is HabitLoaded){
+            }
+            final habits = data.habits;
+            final heatmapEntries = data.heatmapEntries;
+            final habitEntries = habits.entries
+                .where((entry) => entry.value.isActive)
+                .toList();
             return Column(
-            mainAxisAlignment: MainAxisAlignment.start,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // --- 1. HEATMAP ---
-              SingleChildScrollView(
-                reverse: true,
-                scrollDirection: Axis.horizontal,
-                child: ContributionHeatmap(
-                  minDate: DateTime(DateTime.now().year - 1, DateTime.now().month, DateTime.now().day),
-                  maxDate: DateTime.now(),
-                  heatmapColor: HeatmapColor.green,
-                  showMonthLabels: true,
-                  showWeekdayLabels: false,
-                  showCellDate: true,
-                  cellSize: 24,
-                  splittedMonthView: true,
-                  startWeekday: DateTime.monday,
-                  monthTextStyle: TextStyle(
-                    fontFamily: "schibstedGrotesk",
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                    color: Theme.of(context).brightness == Brightness.dark
-                        ? AppColors.greylight
-                        : AppColors.greydark,
+              mainAxisAlignment: MainAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // --- 1. HEATMAP ---
+                SingleChildScrollView(
+                  reverse: true,
+                  scrollDirection: Axis.horizontal,
+                  child: AdaptiveContributionHeatmap(
+                    minDate: DateTime(
+                      DateTime.now().year - 1,
+                      DateTime.now().month,
+                      DateTime.now().day,
+                    ),
+                    maxDate: DateTime.now(),
+                    entries: heatmapEntries,
+                    monthTextStyle: TextStyle(
+                      fontFamily: "schibstedGrotesk",
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: Theme.of(context).brightness == Brightness.dark
+                          ? AppColors.greylight
+                          : AppColors.greydark,
+                    ),
+                    onCellTap: (date, value) {},
                   ),
-                  cellDateTextStyle: TextStyle(
-                    fontFamily: "schibstedGrotesk",
-                    fontSize: 10,
-                    fontWeight: FontWeight.w500,
-                    color: Theme.of(context).brightness == Brightness.dark
-                        ? AppColors.green1
-                        : AppColors.greydark,
-                  ),
-                  entries: heatmapEntries, // Use data from the state
-                  onCellTap: (date, value) {
-                    //print("Tapped $date → $value");
-                  },
                 ),
-              ),
-              SizedBox(height: 16),
+                SizedBox(height: 16),
 
-              // --- 2. HABITS HEADER ---
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12.0),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      "Your Habits 🔥",
-                      style: TextStyle(
-                        fontFamily: "schibstedGrotesk",
-                        fontSize: 20,
-                        fontWeight: FontWeight.w600,
+                // --- 2. HABITS HEADER ---
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12.0),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        "Your Habits 🔥",
+                        style: TextStyle(
+                          fontFamily: "schibstedGrotesk",
+                          fontSize: 20,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
-                    ),
-                    NewHabitButton(
-                      context: context,
-                      onTap: () {
-                        showtextbox(
-                          context: context,
-                          onAdd: (newHabit) {
-                            context.read<HabitBloc>().add(AddHabit(newHabit));
-                          },
-                        );
-                      },
-                    ),
-                  ],
-                ),
-              ),
-              SizedBox(height: 8),
-
-              // --- 3. HABITS LIST ---
-              Expanded(
-                child: habitEntries.isEmpty
-                    ? Center(child: Text("No Habits Found. Add a new one!"))
-                    : ListView.builder(
-                        itemCount: habitEntries.length,
-                        itemBuilder: (context, index) {
-                          final habitEntry = habitEntries[index];
-                          final habitName = habitEntry.key;
-                          final habitData = habitEntry.value;
-                          final isDone = habitData.isDone;
-                          final currentStreak = habitData.currentStreak;
-                          final highestStreak = habitData.highestStreak;
-
-                          return ListTile(
-                            isThreeLine: false,
-                            enabled: !isDone,
-                            title: Text(
-                              habitName,
-                              style: TextStyle(
-                                fontFamily: "schibstedGrotesk",
-                                fontSize: 16,
-                                fontWeight: FontWeight.w500,
-                                decoration: isDone ? TextDecoration.lineThrough : TextDecoration.none,
-                                color: isDone ? Colors.grey : null,
-                              ),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          IconButton(
+                            tooltip: _compactView
+                                ? 'Show full habit details'
+                                : 'Compact view',
+                            icon: Icon(
+                              _compactView
+                                  ? Icons.expand_rounded
+                                  : Icons.compress_rounded,
+                              size: 18,
                             ),
-
-
-                            subtitle: Row(
-                              mainAxisAlignment: .start,
-                              crossAxisAlignment: .center,
-                              children:[
-                                streakwidget(text: "Highest",isDone: isDone, streakcount: highestStreak, emogipath: "assets/fireorange.png",),
-                                
-
-                                SizedBox(width: 16,),
-                                
-
-                                streakwidget(text: "Current",isDone: isDone, streakcount: currentStreak, emogipath: isDone ? "assets/firegreen.png":"assets/firegrey.png",)
-                              ]
+                            style: IconButton.styleFrom(
+                              backgroundColor:
+                                  Theme.of(context).brightness ==
+                                      Brightness.light
+                                  ? AppColors.green3
+                                  : AppColors.greydark,
+                              foregroundColor:
+                                  Theme.of(context).brightness ==
+                                      Brightness.light
+                                  ? AppColors.greydark
+                                  : AppColors.greylight,
+                              minimumSize: const Size(36, 36),
+                              maximumSize: const Size(36, 36),
+                              padding: EdgeInsets.zero,
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              visualDensity: VisualDensity.compact,
+                              shape: const CircleBorder(),
                             ),
-                            trailing: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                isDone
-                                    ? Text('🔥', style: TextStyle(fontSize: 24))
-                                    : Icon(Icons.check_box_outline_blank),
-                                IconButton(
-                                  icon: Icon(Icons.delete, color: Colors.redAccent),
-                                  onPressed: () {
-                                    context.read<HabitBloc>().add(DeleteHabit(habitName));
-                                  },
-                                ),
-                              ],
-                            ),
-                            onTap: () {
-                              context.read<HabitBloc>().add(ToggleHabit(habitName));
+                            onPressed: () {
+                              setState(() => _compactView = !_compactView);
                             },
-                          );
-                        },
-                      ),
-              ),
-            ],
-          );
-          }
-          return Column(
-            mainAxisAlignment: MainAxisAlignment.start,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // --- 1. HEATMAP ---
-              SingleChildScrollView(
-                reverse: true,
-                scrollDirection: Axis.horizontal,
-                child: ContributionHeatmap(
-                  minDate: DateTime(DateTime.now().year - 1, DateTime.now().month, DateTime.now().day),
-                  maxDate: DateTime.now(),
-                  heatmapColor: HeatmapColor.green,
-                  showMonthLabels: true,
-                  showWeekdayLabels: false,
-                  showCellDate: true,
-                  cellSize: 24,
-                  splittedMonthView: true,
-                  startWeekday: DateTime.monday,
-                  monthTextStyle: TextStyle(
-                    fontFamily: "schibstedGrotesk",
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                    color: Theme.of(context).brightness == Brightness.dark
-                        ? AppColors.greylight
-                        : AppColors.greydark,
-                  ),
-                  cellDateTextStyle: TextStyle(
-                    fontFamily: "schibstedGrotesk",
-                    fontSize: 10,
-                    fontWeight: FontWeight.w500,
-                    color: Theme.of(context).brightness == Brightness.dark
-                        ? AppColors.green1
-                        : AppColors.greydark,
-                  ),
-                  entries: heatmapEntries, // Use data from the state
-                  onCellTap: (date, value) {
-                    //print("Tapped $date → $value");
-                  },
-                ),
-              ),
-              SizedBox(height: 16),
-
-              // --- 2. HABITS HEADER ---
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12.0),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      "Your Habits 🔥",
-                      style: TextStyle(
-                        fontFamily: "schibstedGrotesk",
-                        fontSize: 20,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    NewHabitButton(
-                      context: context,
-                      onTap: () {
-                        showtextbox(
-                          context: context,
-                          onAdd: (newHabit) {
-                            context.read<HabitBloc>().add(AddHabit(newHabit));
-                          },
-                        );
-                      },
-                    ),
-                  ],
-                ),
-              ),
-              SizedBox(height: 8),
-
-              // --- 3. HABITS LIST ---
-              Expanded(
-                child: habitEntries.isEmpty
-                    ? Center(child: Text("No Habits Found. Add a new one!"))
-                    : ListView.builder(
-                        itemCount: habitEntries.length,
-                        itemBuilder: (context, index) {
-                          final habitEntry = habitEntries[index];
-                          final habitName = habitEntry.key;
-                          final habitData = habitEntry.value;
-                          final isDone = habitData.isDone;
-
-                          return ListTile(
-                            enabled: !isDone,
-                            title: Text(
-                              habitName,
-                              style: TextStyle(
-                                fontFamily: "schibstedGrotesk",
-                                fontSize: 16,
-                                fontWeight: FontWeight.w500,
-                                decoration: isDone ? TextDecoration.lineThrough : TextDecoration.none,
-                                color: isDone ? Colors.grey : null,
-                              ),
-                            ),
-                            trailing: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                isDone
-                                    ? Text('🔥', style: TextStyle(fontSize: 24))
-                                    : Icon(Icons.check_box_outline_blank),
-                                IconButton(
-                                  icon: Icon(Icons.delete, color: Colors.redAccent),
-                                  onPressed: () {
-                                    context.read<HabitBloc>().add(DeleteHabit(habitName));
-                                  },
-                                ),
-                              ],
-                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          NewHabitButton(
+                            context: context,
                             onTap: () {
-                              context.read<HabitBloc>().add(ToggleHabit(habitName));
+                              showtextbox(
+                                context: context,
+                                onAdd:
+                                    (
+                                      newHabit,
+                                      scheduledDays,
+                                      reminderMinutes,
+                                    ) async {
+                                      if (reminderMinutes != null) {
+                                        await NotificationService.instance
+                                            .ensurePermissions();
+                                      }
+                                      if (!context.mounted) {
+                                        return;
+                                      }
+                                      context.read<HabitBloc>().add(
+                                        AddHabit(
+                                          newHabit,
+                                          scheduledDays: scheduledDays,
+                                          reminderMinutes: reminderMinutes,
+                                        ),
+                                      );
+                                    },
+                              );
                             },
-                          );
-                        },
+                          ),
+                        ],
                       ),
-              ),
-            ],
-          );
-        },
+                    ],
+                  ),
+                ),
+                SizedBox(height: 8),
+
+                // --- 3. HABITS LIST ---
+                Expanded(
+                  child: habitEntries.isEmpty
+                      ? Center(child: Text("No Habits Found. Add a new one!"))
+                      : ListView.builder(
+                          itemCount: habitEntries.length,
+                          itemBuilder: (context, index) {
+                            final habitEntry = habitEntries[index];
+                            final habitName = habitEntry.key;
+                            final habitData = habitEntry.value;
+                            final isDone = habitData.isDone;
+                            final currentStreak = habitData.currentStreak;
+                            final highestStreak = habitData.highestStreak;
+                            final isScheduledToday = habitData.isScheduledOn(
+                              DateTime.now(),
+                            );
+
+                            return ListTile(
+                              isThreeLine: !_compactView,
+                              title: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    habitName,
+                                    style: TextStyle(
+                                      fontFamily: "schibstedGrotesk",
+                                      fontSize: 16,
+                                      fontWeight: FontWeight.w500,
+                                      decoration: isDone
+                                          ? TextDecoration.lineThrough
+                                          : TextDecoration.none,
+                                      color: isDone ? Colors.grey : null,
+                                    ),
+                                  ),
+                                  if (!_compactView)
+                                    Row(
+                                      children: [
+                                        Text(
+                                          habitData.scheduleLabel,
+                                          style: TextStyle(
+                                            fontFamily: "schibstedGrotesk",
+                                            fontSize: 11,
+                                            color: Colors.grey,
+                                          ),
+                                        ),
+                                        if (habitData.hasReminder) ...[
+                                          const SizedBox(width: 6),
+                                          Icon(
+                                            Icons.notifications_active_outlined,
+                                            size: 12,
+                                            color: Colors.grey,
+                                          ),
+                                        ],
+                                      ],
+                                    ),
+                                ],
+                              ),
+                              subtitle: _compactView
+                                  ? null
+                                  : Row(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.start,
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.center,
+                                      children: [
+                                        streakwidget(
+                                          text: "Highest",
+                                          isDone: isDone,
+                                          streakcount: highestStreak,
+                                          emogipath: "assets/fireorange.png",
+                                        ),
+                                        SizedBox(width: 16),
+                                        streakwidget(
+                                          text: "Current",
+                                          isDone: isDone,
+                                          streakcount: currentStreak,
+                                          emogipath: isDone
+                                              ? "assets/firegreen.png"
+                                              : "assets/firegrey.png",
+                                        ),
+                                      ],
+                                    ),
+                              trailing: IconButton(
+                                tooltip: isDone
+                                    ? 'Completed today'
+                                    : isScheduledToday
+                                    ? 'Mark complete'
+                                    : 'Not scheduled today',
+                                icon: Icon(
+                                  isDone
+                                      ? Icons.check_circle
+                                      : Icons.check_rounded,
+                                  color: isDone
+                                      ? AppColors.greenprimary
+                                      : isScheduledToday
+                                      ? null
+                                      : Colors.grey,
+                                ),
+                                onPressed: isScheduledToday && !isDone
+                                    ? () {
+                                        context.read<HabitBloc>().add(
+                                          ToggleHabit(habitName),
+                                        );
+                                      }
+                                    : null,
+                              ),
+                              onTap: () async {
+                                final habitBloc = context.read<HabitBloc>();
+                                await Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (context) =>
+                                        HabitDetailPage(habitName: habitName),
+                                  ),
+                                );
+                                habitBloc.add(GetHabit());
+                              },
+                            );
+                          },
+                        ),
+                ),
+              ],
+            );
+          },
+        ),
       ),
     );
   }
 }
 
+Future<void> _resolveArchivedHabitConflict(
+  BuildContext context,
+  ArchivedHabitConflict conflict,
+) async {
+  final resolution = await showDialog<ArchivedHabitResolution>(
+    context: context,
+    builder: (dialogContext) => AlertDialog(
+      title: const Text('Habit already archived'),
+      content: Text(
+        '"${conflict.habitName}" is in your archive. Restore it to keep its '
+        'tracking history, or start fresh to permanently remove the old '
+        'habit and its history.',
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(dialogContext),
+          child: const Text('Cancel'),
+        ),
+        FilledButton.icon(
+          onPressed: () =>
+              Navigator.pop(dialogContext, ArchivedHabitResolution.restore),
+          icon: const Icon(Icons.restore_rounded, size: 18),
+          label: const Text('Restore'),
+        ),
+        OutlinedButton.icon(
+          onPressed: () =>
+              Navigator.pop(dialogContext, ArchivedHabitResolution.startFresh),
+          style: OutlinedButton.styleFrom(
+            foregroundColor: Theme.of(dialogContext).colorScheme.error,
+            side: BorderSide(color: Theme.of(dialogContext).colorScheme.error),
+          ),
+          icon: const Icon(Icons.restart_alt_rounded, size: 18),
+          label: const Text('Start fresh'),
+        ),
+      ],
+    ),
+  );
+  if (!context.mounted || resolution == null) {
+    return;
+  }
+  context.read<HabitBloc>().add(
+    AddHabit(
+      conflict.habitName,
+      scheduledDays: conflict.scheduledDays,
+      reminderMinutes: conflict.reminderMinutes,
+      archivedHabitResolution: resolution,
+    ),
+  );
+}
 
-// This function remains unchanged as it is independent of the widget's state
 void showtextbox({
   required BuildContext context,
-  required Function(String) onAdd,
+  required Future<void> Function(String, List<int>, int?) onAdd,
 }) {
   final TextEditingController controller = TextEditingController();
+  Set<int> selectedDays = Habit.everyDay.toSet();
+  int? reminderMinutes;
 
   showModalBottomSheet(
     context: context,
@@ -371,88 +406,149 @@ void showtextbox({
       borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
     ),
     builder: (BuildContext context) {
-      return Padding(
-        padding: EdgeInsets.only(
-          bottom: MediaQuery.of(context).viewInsets.bottom,
-          left: 16,
-          right: 16,
-          top: 20,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Add New Habit',
-              style: TextStyle(
-                fontFamily: "schibstedGrotesk",
-                fontSize: 20,
-                fontWeight: FontWeight.w600,
-              ),
+      return StatefulBuilder(
+        builder: (context, setModalState) {
+          return Padding(
+            padding: EdgeInsets.only(
+              bottom: MediaQuery.of(context).viewInsets.bottom,
+              left: 16,
+              right: 16,
+              top: 20,
             ),
-            const SizedBox(height: 16),
-            TextField(
-              cursorColor: Theme.of(context).brightness == Brightness.dark
-                  ? AppColors.greylight
-                  : AppColors.greydark,
-              controller: controller,
-              autofocus: true,
-              decoration: InputDecoration(
-                focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: BorderSide(
-                    color: AppColors.greenprimary,
-                    width: 2.0,
-                  ),
-                ),
-                enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: BorderSide(
-                    color: Theme.of(context).brightness == Brightness.dark
-                        ? AppColors.greylight
-                        : AppColors.greydark,
-                  ),
-                ),
-                hintStyle: TextStyle(
-                  fontFamily: "schibstedGrotesk",
-                  fontSize: 14,
-                  color: Theme.of(context).brightness == Brightness.dark
-                      ? AppColors.greylight.withValues(alpha: 0.5)
-                      : AppColors.greydark.withValues(alpha: 0.5),
-                ),
-                hintText: 'e.g., Read for 15 minutes',
-              ),
-            ),
-            const SizedBox(height: 16),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.end,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                TextButton(
-                  onPressed: () => Navigator.pop(context),
-                  child: Text(
-                    'Cancel',
-                    style: TextStyle(
+                const Text(
+                  'Add New Habit',
+                  style: TextStyle(
+                    fontFamily: "schibstedGrotesk",
+                    fontSize: 20,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                TextField(
+                  cursorColor: Theme.of(context).brightness == Brightness.dark
+                      ? AppColors.greylight
+                      : AppColors.greydark,
+                  controller: controller,
+                  autofocus: true,
+                  decoration: InputDecoration(
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide(
+                        color: AppColors.greenprimary,
+                        width: 2.0,
+                      ),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide(
+                        color: Theme.of(context).brightness == Brightness.dark
+                            ? AppColors.greylight
+                            : AppColors.greydark,
+                      ),
+                    ),
+                    hintStyle: TextStyle(
+                      fontFamily: "schibstedGrotesk",
+                      fontSize: 14,
                       color: Theme.of(context).brightness == Brightness.dark
-                          ? AppColors.greylight
-                          : AppColors.greydark,
+                          ? AppColors.greylight.withValues(alpha: 0.5)
+                          : AppColors.greydark.withValues(alpha: 0.5),
+                    ),
+                    hintText: 'e.g., Read for 15 minutes',
+                  ),
+                ),
+                const SizedBox(height: 20),
+                WeekdaySelector(
+                  selectedDays: selectedDays,
+                  onChanged: (days) {
+                    setModalState(() {
+                      selectedDays = days;
+                    });
+                  },
+                ),
+                const SizedBox(height: 8),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.notifications_none_rounded),
+                  title: const Text(
+                    'Reminder',
+                    style: TextStyle(
+                      fontFamily: "schibstedGrotesk",
+                      fontSize: 15,
+                      fontWeight: FontWeight.w500,
                     ),
                   ),
-                ),
-                const SizedBox(width: 8),
-                ElevatedButton(
-                  onPressed: () {
-                    if (controller.text.isNotEmpty) {
-                      onAdd(controller.text);
+                  subtitle: Text(
+                    reminderMinutes == null
+                        ? 'No reminder'
+                        : formatReminderTime(context, reminderMinutes),
+                    style: const TextStyle(
+                      fontFamily: "schibstedGrotesk",
+                      fontSize: 12,
+                      color: Colors.grey,
+                    ),
+                  ),
+                  trailing: reminderMinutes == null
+                      ? null
+                      : IconButton(
+                          tooltip: 'Clear reminder',
+                          icon: const Icon(Icons.close_rounded),
+                          onPressed: () {
+                            setModalState(() {
+                              reminderMinutes = null;
+                            });
+                          },
+                        ),
+                  onTap: () async {
+                    final picked = await pickReminderTime(
+                      context,
+                      initialMinutes: reminderMinutes,
+                    );
+                    if (picked != null) {
+                      setModalState(() {
+                        reminderMinutes = picked;
+                      });
                     }
-                    Navigator.pop(context);
                   },
-                  child: const Text('Add'),
                 ),
+                const SizedBox(height: 8),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(context),
+                      child: Text(
+                        'Cancel',
+                        style: TextStyle(
+                          color: Theme.of(context).brightness == Brightness.dark
+                              ? AppColors.greylight
+                              : AppColors.greydark,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    ElevatedButton(
+                      onPressed: () async {
+                        final name = controller.text.trim();
+                        final days = selectedDays.toList()..sort();
+                        final reminder = reminderMinutes;
+                        Navigator.pop(context);
+                        if (name.isNotEmpty) {
+                          await onAdd(name, days, reminder);
+                        }
+                      },
+                      child: const Text('Add'),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
               ],
             ),
-            const SizedBox(height: 16),
-          ],
-        ),
+          );
+        },
       );
     },
   );

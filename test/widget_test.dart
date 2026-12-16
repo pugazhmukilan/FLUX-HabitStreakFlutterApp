@@ -1,30 +1,112 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-
-import 'package:track/main.dart';
+import 'package:track/theme/colors.dart';
+import 'package:track/widgets/reminder_picker.dart';
+import 'package:track/widgets/weekday_selector.dart';
 
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget( MyApp());
+  testWidgets('weekday selector can toggle days off and on', (tester) async {
+    var selected = {1, 2, 3, 4, 5, 6, 7};
 
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: StatefulBuilder(
+            builder: (context, setState) {
+              return WeekdaySelector(
+                selectedDays: selected,
+                onChanged: (days) => setState(() => selected = days),
+              );
+            },
+          ),
+        ),
+      ),
+    );
 
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
+    await tester.tap(find.text('M'));
     await tester.pump();
+    expect(selected.contains(1), isFalse);
 
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+    await tester.tap(find.text('M'));
+    await tester.pump();
+    expect(selected.contains(1), isTrue);
+  });
+
+  testWidgets('weekday selector keeps at least one day selected', (
+    tester,
+  ) async {
+    var selected = {1};
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: StatefulBuilder(
+            builder: (context, setState) {
+              return WeekdaySelector(
+                selectedDays: selected,
+                onChanged: (days) => setState(() => selected = days),
+              );
+            },
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('M'));
+    await tester.pump();
+    expect(selected, equals({1}));
+  });
+
+  testWidgets('reminder picker accepts typed time in input mode', (
+    tester,
+  ) async {
+    int? result;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.lightTheme,
+        home: Scaffold(
+          body: Builder(
+            builder: (context) {
+              return TextButton(
+                onPressed: () async {
+                  result = await pickReminderTime(
+                    context,
+                    initialMinutes: 9 * 60,
+                  );
+                },
+                child: const Text('Open'),
+              );
+            },
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+
+    final dialogTheme = Theme.of(tester.element(find.text('OK')));
+    expect(dialogTheme.colorScheme.primary, AppColors.greenprimary);
+    expect(dialogTheme.colorScheme.onPrimary, AppColors.white);
+    expect(
+      dialogTheme.textButtonTheme.style?.foregroundColor?.resolve(
+        const <WidgetState>{},
+      ),
+      AppColors.greenprimary,
+    );
+
+    await tester.tap(find.byIcon(Icons.keyboard_outlined));
+    await tester.pumpAndSettle();
+
+    final fields = find.byType(TextFormField);
+    expect(fields, findsNWidgets(2));
+
+    await tester.enterText(fields.at(0), '10');
+    await tester.enterText(fields.at(1), '45');
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+
+    expect(result, 10 * 60 + 45);
   });
 }

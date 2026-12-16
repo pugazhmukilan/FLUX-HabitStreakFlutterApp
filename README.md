@@ -137,6 +137,40 @@ To get a local copy up and running, follow these simple steps.
     flutter run
     ```
 
+## 📦 Google Play Store release
+
+Release builds must use a private upload keystore. Never commit the keystore or
+`android/key.properties`; both are ignored by Git.
+
+1. Generate an upload keystore from PowerShell:
+
+   ```powershell
+   keytool -genkeypair -v `
+     -keystore android\upload-keystore.jks `
+     -alias upload `
+     -keyalg RSA `
+     -keysize 2048 `
+     -validity 10000
+   ```
+
+2. Copy `android\key.properties.example` to `android\key.properties` and replace
+   the placeholder values. Keep `storeFile=upload-keystore.jks` when the
+   keystore is inside the `android` directory.
+
+3. Build the Play Store bundle:
+
+   ```powershell
+   flutter clean
+   flutter pub get
+   flutter build appbundle --release
+   ```
+
+   The signed bundle is created at
+   `build\app\outputs\bundle\release\app-release.aab`.
+
+Back up the keystore and both passwords securely. Losing the upload keystore
+can prevent future updates unless Play App Signing supports an upload-key reset.
+
 ## 📄 License
 
 Distributed under the MIT License. See `LICENSE` for more information.
