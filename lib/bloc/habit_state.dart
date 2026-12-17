@@ -20,19 +20,27 @@ final class updateheatmap extends HabitState {
 class HabitLoaded extends HabitState {
   final Map<String, Habit> habits;
   final List<ContributionEntry> heatmapEntries;
+  final Map<String, HabitDayLog> todayLogs;
 
-  HabitLoaded({required this.habits, required this.heatmapEntries});
+  HabitLoaded({
+    required this.habits,
+    required this.heatmapEntries,
+    this.todayLogs = const {},
+  });
 }
 
 final class HabitLogLoaded extends HabitLoaded {
   final String habitName;
   final List<ContributionEntry> entries;
+  final List<HabitDayLog> dayLogs;
 
   HabitLogLoaded({
     required super.habits,
     required super.heatmapEntries,
     required this.habitName,
     required this.entries,
+    required this.dayLogs,
+    required super.todayLogs,
   });
 }
 
@@ -42,6 +50,7 @@ final class HabitNotice extends HabitLoaded {
   HabitNotice({
     required super.habits,
     required super.heatmapEntries,
+    required super.todayLogs,
     required this.message,
   });
 }
@@ -54,6 +63,7 @@ final class ArchivedHabitConflict extends HabitLoaded {
   ArchivedHabitConflict({
     required super.habits,
     required super.heatmapEntries,
+    required super.todayLogs,
     required this.habitName,
     required this.scheduledDays,
     required this.reminderMinutes,

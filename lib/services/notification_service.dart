@@ -1,4 +1,10 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:isolate';
+import 'dart:ui';
+
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:timezone/data/latest.dart' as tz;
@@ -6,6 +12,8 @@ import 'package:timezone/timezone.dart' as tz;
 
 import 'package:track/Models/habithive.dart';
 import 'package:track/services/habit_reminder_scheduler.dart';
+import 'package:track/services/pending_reminder_action_store.dart';
+import 'package:track/services/reminder_action.dart';
 
 class NotificationService implements HabitReminderScheduler {
   NotificationService._();
@@ -16,21 +24,29 @@ class NotificationService implements HabitReminderScheduler {
   static const String _channelName = 'Habit reminders';
   static const String _channelDescription =
       'Reminders for the habits you scheduled.';
+  static const String _darwinCategoryId = 'habit_reminder_actions_v1';
+  static const String _pendingActionsPortName =
+      'com.pugazh.flux.pendingReminderActions';
 
   final FlutterLocalNotificationsPlugin _plugin =
       FlutterLocalNotificationsPlugin();
+  final PendingReminderActionStore _pendingActionStore =
+      PendingReminderActionStore();
 
   bool _initialized = false;
   bool _supported = false;
   bool _useExactAlarms = false;
-  String? _pendingHabitName;
+  String? _pendingTapPayload;
+  ReceivePort? _pendingActionsPort;
+  Future<void> Function()? _onPendingActionsAvailable;
 
   bool get isSupported => _supported;
 
   static const int _iosPendingNotificationLimit = 64;
 
   Future<void> initialize({
-    required void Function(String habitName) onOpenHabit,
+    required void Function(String payload) onOpenHabit,
+    required Future<void> Function() onPendingActionsAvailable,
   }) async {
     if (_initialized) {
       return;
@@ -46,23 +62,42 @@ class NotificationService implements HabitReminderScheduler {
     }
 
     await _configureTimeZone();
+    _onPendingActionsAvailable = onPendingActionsAvailable;
+    _registerPendingActionsPort();
 
     const android = AndroidInitializationSettings('ic_stat_flux');
-    const darwin = DarwinInitializationSettings(
+    final darwin = DarwinInitializationSettings(
       requestAlertPermission: false,
       requestBadgePermission: false,
       requestSoundPermission: false,
+      notificationCategories: [
+        DarwinNotificationCategory(
+          _darwinCategoryId,
+          actions: [
+            DarwinNotificationAction.plain(
+              ReminderAction.markDoneActionId,
+              'Mark as done',
+            ),
+          ],
+        ),
+      ],
     );
-    const settings = InitializationSettings(android: android, iOS: darwin);
+    final settings = InitializationSettings(android: android, iOS: darwin);
 
     await _plugin.initialize(
       settings: settings,
-      onDidReceiveNotificationResponse: (response) {
-        final habitName = response.payload;
-        if (habitName != null && habitName.isNotEmpty) {
-          onOpenHabit(habitName);
+      onDidReceiveNotificationResponse: (response) async {
+        if (response.actionId == ReminderAction.markDoneActionId) {
+          await _queueReminderAction(response);
+          return;
+        }
+        final payload = response.payload;
+        if (payload != null && payload.isNotEmpty) {
+          onOpenHabit(payload);
         }
       },
+      onDidReceiveBackgroundNotificationResponse:
+          reminderNotificationActionBackground,
     );
 
     final androidPlugin = _plugin
@@ -81,20 +116,25 @@ class NotificationService implements HabitReminderScheduler {
         await androidPlugin?.canScheduleExactNotifications() ?? false;
 
     final launchDetails = await _plugin.getNotificationAppLaunchDetails();
-    final launchPayload = launchDetails?.notificationResponse?.payload;
+    final launchResponse = launchDetails?.notificationResponse;
+    final launchPayload = launchResponse?.payload;
     if (launchDetails?.didNotificationLaunchApp == true &&
         launchPayload != null &&
         launchPayload.isNotEmpty) {
-      _pendingHabitName = launchPayload;
+      if (launchResponse?.actionId == ReminderAction.markDoneActionId) {
+        await _queueReminderAction(launchResponse!);
+      } else {
+        _pendingTapPayload = launchPayload;
+      }
     }
 
     _initialized = true;
   }
 
-  String? takePendingHabit() {
-    final habitName = _pendingHabitName;
-    _pendingHabitName = null;
-    return habitName;
+  String? takePendingTapPayload() {
+    final payload = _pendingTapPayload;
+    _pendingTapPayload = null;
+    return payload;
   }
 
   Future<bool> ensurePermissions() async {
@@ -205,7 +245,13 @@ class NotificationService implements HabitReminderScheduler {
               ? AndroidScheduleMode.exactAllowWhileIdle
               : AndroidScheduleMode.inexactAllowWhileIdle,
           matchDateTimeComponents: DateTimeComponents.dayOfWeekAndTime,
-          payload: habitName,
+          payload: jsonEncode({
+            'habitId': habit.habitId,
+            'reminderIdBase': idBase,
+            'weekday': weekday,
+            'timeMinutes': reminder.timeMinutes,
+            'target': habit.completionTarget,
+          }),
         );
       }
     }
@@ -290,12 +336,79 @@ class NotificationService implements HabitReminderScheduler {
         priority: Priority.high,
         category: AndroidNotificationCategory.reminder,
         icon: 'ic_stat_flux',
+        actions: [
+          AndroidNotificationAction(
+            ReminderAction.markDoneActionId,
+            'Mark as done',
+            showsUserInterface: false,
+            cancelNotification: true,
+          ),
+        ],
       ),
       iOS: DarwinNotificationDetails(
         presentAlert: true,
         presentBadge: false,
         presentSound: true,
+        categoryIdentifier: _darwinCategoryId,
       ),
     );
+  }
+
+  void _registerPendingActionsPort() {
+    final existing = _pendingActionsPort;
+    if (existing != null) {
+      return;
+    }
+    IsolateNameServer.removePortNameMapping(_pendingActionsPortName);
+    final port = ReceivePort();
+    if (!IsolateNameServer.registerPortWithName(
+      port.sendPort,
+      _pendingActionsPortName,
+    )) {
+      port.close();
+      throw StateError('Could not register the reminder action port.');
+    }
+    _pendingActionsPort = port;
+    port.listen((_) {
+      final callback = _onPendingActionsAvailable;
+      if (callback != null) {
+        unawaited(callback());
+      }
+    });
+  }
+
+  Future<void> _queueReminderAction(NotificationResponse response) async {
+    final action = ReminderAction.fromResponse(response);
+    if (action == null) {
+      return;
+    }
+    await _pendingActionStore.enqueue(action);
+    final notificationId = response.id;
+    if (defaultTargetPlatform == TargetPlatform.iOS && notificationId != null) {
+      await _plugin.cancel(id: notificationId);
+    }
+    await _onPendingActionsAvailable?.call();
+  }
+}
+
+@pragma('vm:entry-point')
+void reminderNotificationActionBackground(NotificationResponse response) async {
+  if (response.actionId != ReminderAction.markDoneActionId) {
+    return;
+  }
+  WidgetsFlutterBinding.ensureInitialized();
+  DartPluginRegistrant.ensureInitialized();
+  try {
+    final action = ReminderAction.fromResponse(response);
+    if (action == null) {
+      return;
+    }
+    await PendingReminderActionStore().enqueue(action);
+    IsolateNameServer.lookupPortByName(
+      NotificationService._pendingActionsPortName,
+    )?.send(null);
+  } catch (error, stackTrace) {
+    debugPrint('Could not persist reminder action: $error');
+    debugPrintStack(stackTrace: stackTrace);
   }
 }

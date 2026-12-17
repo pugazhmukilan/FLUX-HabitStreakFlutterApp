@@ -101,6 +101,7 @@ void main() {
     () async {
       final bloc = HabitBloc(scheduler: const NoopReminderScheduler());
       final today = DateTime.now();
+      final todayDate = DateTime(today.year, today.month, today.day);
       final dateKey =
           '${today.year}-${today.month.toString().padLeft(2, '0')}-'
           '${today.day.toString().padLeft(2, '0')}';
@@ -158,8 +159,20 @@ void main() {
 
       expect(habitBox.get('Read')!.archived, isFalse);
       expect(habitBox.get('Read')!.currentStreak, 0);
-      expect(logBox.get('Read|$dateKey'), isFalse);
-      expect(logBox.get('Work|$dateKey'), isTrue);
+      expect(
+        HabitDayLog.fromStorage(
+          logBox.get('Read|$dateKey'),
+          date: todayDate,
+        ).count,
+        0,
+      );
+      expect(
+        HabitDayLog.fromStorage(
+          logBox.get('Work|$dateKey'),
+          date: todayDate,
+        ).count,
+        1,
+      );
       expect(heatmapBox.get(dateKey), 1);
 
       await bloc.close();

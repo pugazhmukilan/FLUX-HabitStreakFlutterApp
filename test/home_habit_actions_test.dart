@@ -12,6 +12,7 @@ import 'package:track/services/habit_reminder_scheduler.dart';
 void main() {
   late Directory tempDir;
   late Box<Habit> habitBox;
+  late Box logBox;
 
   setUpAll(() async {
     tempDir = await Directory.systemTemp.createTemp('flux_home_actions');
@@ -25,13 +26,13 @@ void main() {
     habitBox = await Hive.openBox<Habit>('habits');
     await Hive.openBox<int>('heatmap');
     await Hive.openBox('settings');
-    await Hive.openBox('habitLogs');
+    logBox = await Hive.openBox('habitLogs');
   });
 
   setUp(() async {
     await habitBox.clear();
     await Hive.box<int>('heatmap').clear();
-    await Hive.box('habitLogs').clear();
+    await logBox.clear();
     final today = DateTime.now();
     await habitBox.put(
       'Read',
@@ -43,6 +44,12 @@ void main() {
         reminderIdBase: 80,
         reminders: [HabitReminder(timeMinutes: 8 * 60, notificationIdBase: 80)],
       ),
+    );
+    final todayDate = DateTime(today.year, today.month, today.day);
+    await logBox.put(
+      'Read|${todayDate.year}-${todayDate.month.toString().padLeft(2, '0')}-'
+      '${todayDate.day.toString().padLeft(2, '0')}',
+      HabitDayLog(date: todayDate, count: 0, target: 1).toStorage(),
     );
   });
 
@@ -58,15 +65,16 @@ void main() {
   ) async {
     final bloc = HabitBloc(scheduler: const NoopReminderScheduler());
     addTearDown(bloc.close);
-
+    final loaded = bloc.stream.firstWhere((state) => state is HabitLoaded);
     await tester.pumpWidget(
       BlocProvider.value(
         value: bloc,
         child: const MaterialApp(home: Home()),
       ),
     );
+    await loaded;
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pump();
 
     expect(find.byTooltip('Analytics'), findsNothing);
     expect(find.byType(Switch), findsNothing);
@@ -153,5 +161,79 @@ void main() {
     expect(find.byTooltip('Settings'), findsOneWidget);
     expect(find.byTooltip('Habit options'), findsNothing);
     expect(find.textContaining('was deleted'), findsOneWidget);
+  });
+
+  testWidgets('recurring habit progress is visible and undo restores count', (
+    tester,
+  ) async {
+    final today = DateTime.now();
+    await habitBox.put(
+      'Read',
+      Habit(
+        isDone: false,
+        lastUpdated: DateTime(today.year, today.month, today.day),
+        lastStreakUpdate: DateTime(today.year, today.month, today.day),
+        reminders: [
+          HabitReminder(timeMinutes: 8 * 60, notificationIdBase: 800),
+          HabitReminder(timeMinutes: 12 * 60, notificationIdBase: 1200),
+          HabitReminder(timeMinutes: 18 * 60, notificationIdBase: 1800),
+        ],
+      ),
+    );
+    final todayDate = DateTime(today.year, today.month, today.day);
+    await logBox.put(
+      'Read|${todayDate.year}-${todayDate.month.toString().padLeft(2, '0')}-'
+      '${todayDate.day.toString().padLeft(2, '0')}',
+      HabitDayLog(date: todayDate, count: 0, target: 3).toStorage(),
+    );
+    final bloc = HabitBloc(scheduler: const NoopReminderScheduler());
+    addTearDown(bloc.close);
+    final loaded = bloc.stream.firstWhere((state) => state is HabitLoaded);
+
+    await tester.pumpWidget(
+      BlocProvider.value(
+        value: bloc,
+        child: const MaterialApp(home: Home()),
+      ),
+    );
+    await loaded;
+    await tester.pump();
+    await tester.pump();
+
+    expect(find.text('0/3'), findsOneWidget);
+    expect(find.byIcon(Icons.circle_outlined), findsOneWidget);
+
+    final incremented = bloc.stream.firstWhere(
+      (state) => state is HabitLogLoaded,
+    );
+    await tester.tap(find.byTooltip('Mark complete'));
+    await tester.runAsync(() => incremented);
+    await tester.pump();
+    expect(find.text('1/3'), findsOneWidget);
+    expect(find.byIcon(Icons.circle_outlined), findsOneWidget);
+
+    final completed = bloc.stream.firstWhere(
+      (state) => state is HabitLogLoaded,
+    );
+    await tester.longPress(find.byTooltip('Mark complete'));
+    await tester.runAsync(() => completed);
+    await tester.pump();
+    expect(find.text('3/3'), findsOneWidget);
+    expect(find.byIcon(Icons.check_circle), findsOneWidget);
+
+    final detailLoaded = bloc.stream.firstWhere(
+      (state) => state is HabitLogLoaded,
+    );
+    await tester.tap(find.text('Read').first);
+    await tester.runAsync(() => detailLoaded);
+    await tester.pump();
+    expect(find.text('Recent activity'), findsOneWidget);
+    expect(find.text('3/3'), findsNWidgets(2));
+
+    final undone = bloc.stream.firstWhere((state) => state is HabitLogLoaded);
+    await tester.tap(find.widgetWithText(ElevatedButton, 'Undo'));
+    await tester.runAsync(() => undone);
+    await tester.pump();
+    expect(find.text('1/3'), findsNWidgets(2));
   });
 }

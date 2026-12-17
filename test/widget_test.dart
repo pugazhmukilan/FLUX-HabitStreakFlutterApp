@@ -1,10 +1,46 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:track/theme/colors.dart';
+import 'package:track/widgets/habit_completion_button.dart';
 import 'package:track/widgets/reminder_picker.dart';
 import 'package:track/widgets/weekday_selector.dart';
 
 void main() {
+  testWidgets('completion button shows a check only after completion', (
+    tester,
+  ) async {
+    var isDone = false;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: StatefulBuilder(
+            builder: (context, setState) {
+              return HabitCompletionButton(
+                isDone: isDone,
+                isScheduledToday: true,
+                onPressed: () => setState(() => isDone = true),
+              );
+            },
+          ),
+        ),
+      ),
+    );
+
+    expect(find.byIcon(Icons.circle_outlined), findsOneWidget);
+    expect(find.byTooltip('Mark complete'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Mark complete'));
+    await tester.pump();
+
+    expect(find.byIcon(Icons.check_circle), findsOneWidget);
+    expect(
+      tester.widget<Icon>(find.byIcon(Icons.check_circle)).color,
+      AppColors.greenTick,
+    );
+    expect(find.byTooltip('Completed today'), findsOneWidget);
+  });
+
   testWidgets('weekday selector can toggle days off and on', (tester) async {
     var selected = {1, 2, 3, 4, 5, 6, 7};
 

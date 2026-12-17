@@ -16,7 +16,7 @@ class LocalBackupData {
 
   final Map<String, Habit> habits;
   final Map<String, int> heatmap;
-  final Map<String, bool> habitLogs;
+  final Map<String, HabitDayLog> habitLogs;
   final Map<dynamic, dynamic> settings;
   final bool isLight;
 }
@@ -41,7 +41,7 @@ class LocalBackupService {
   Future<Uint8List> encode({
     required Map<String, Habit> habits,
     required Map<String, int> heatmap,
-    required Map<String, bool> habitLogs,
+    required Map<String, Object?> habitLogs,
     required Map<dynamic, dynamic> settings,
     required bool isLight,
     required String passphrase,
@@ -56,7 +56,13 @@ class LocalBackupService {
             .map((entry) => _encodeHabit(entry.key, entry.value))
             .toList(),
         'heatmap': heatmap,
-        'habitLogs': habitLogs,
+        'habitLogs': {
+          for (final entry in habitLogs.entries)
+            entry.key: HabitDayLog.fromStorage(
+              entry.value,
+              date: _logDate(entry.key),
+            ).toStorage(),
+        },
         'settings': settings.entries
             .map(
               (entry) => {
@@ -144,6 +150,7 @@ class LocalBackupService {
 
   Map<String, Object?> _encodeHabit(String name, Habit habit) => {
     'name': name,
+    'habitId': habit.habitId,
     'isDone': habit.isDone,
     'lastUpdated': habit.lastUpdated.toIso8601String(),
     'currentStreak': habit.currentStreak,
@@ -170,11 +177,19 @@ class LocalBackupService {
       throw const FormatException('Backup contains too many habits.');
     }
     final habits = <String, Habit>{};
+    final habitIds = <String>{};
     for (final record in habitRecords) {
       final map = _asMap(record, 'habit');
       final name = _asString(map['name'], 'habit name').trim();
       if (name.isEmpty || habits.containsKey(name)) {
         throw const FormatException('Backup contains an invalid habit name.');
+      }
+      final rawHabitId = map['habitId'];
+      if (rawHabitId != null &&
+          (rawHabitId is! String ||
+              !RegExp(r'^[a-f0-9]{32}$').hasMatch(rawHabitId) ||
+              !habitIds.add(rawHabitId))) {
+        throw const FormatException('Backup contains an invalid habit ID.');
       }
       final schedule = _asList(
         map['scheduledDays'],
@@ -236,6 +251,7 @@ class LocalBackupService {
         reminderMinutes: legacyReminderMinutes,
         reminderIdBase: legacyReminderId,
         reminders: reminders,
+        habitId: rawHabitId as String?,
       );
     }
 
@@ -258,7 +274,7 @@ class LocalBackupService {
       heatmap[entry.key] = _asNonNegativeInt(entry.value, 'heatmap count');
     }
 
-    final habitLogs = <String, bool>{};
+    final habitLogs = <String, HabitDayLog>{};
     final rawLogs = _asMap(data['habitLogs'], 'habit logs');
     for (final entry in rawLogs.entries) {
       final separator = entry.key.lastIndexOf('|');
@@ -266,8 +282,12 @@ class LocalBackupService {
           !habits.containsKey(entry.key.substring(0, separator))) {
         throw const FormatException('Backup contains an invalid habit log.');
       }
-      _validateDateKey(entry.key.substring(separator + 1), 'habit log date');
-      habitLogs[entry.key] = _asBool(entry.value, 'habit log value');
+      final dateKey = entry.key.substring(separator + 1);
+      _validateDateKey(dateKey, 'habit log date');
+      habitLogs[entry.key] = HabitDayLog.fromStorage(
+        entry.value,
+        date: DateTime.parse(dateKey),
+      );
     }
     if (habitLogs.length > 1000000 || heatmap.length > 1000000) {
       throw const FormatException('Backup contains too much history.');
@@ -404,6 +424,16 @@ class LocalBackupService {
             value) {
       throw FormatException('Backup $field is invalid.');
     }
+  }
+
+  static DateTime _logDate(String key) {
+    final separator = key.lastIndexOf('|');
+    if (separator <= 0) {
+      throw const FormatException('Backup contains an invalid habit log.');
+    }
+    final dateKey = key.substring(separator + 1);
+    _validateDateKey(dateKey, 'habit log date');
+    return DateTime.parse(dateKey);
   }
 
   static Object? _jsonSafe(Object? value) {

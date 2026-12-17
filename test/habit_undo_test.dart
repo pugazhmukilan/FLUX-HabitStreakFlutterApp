@@ -60,7 +60,7 @@ void main() {
 
       expect(habitBox.get('Read')!.isDone, isTrue);
       expect(habitBox.get('Read')!.currentStreak, 1);
-      expect(logBox.get(logKey), isTrue);
+      expect(HabitDayLog.fromStorage(logBox.get(logKey), date: today).count, 1);
       expect(heatmapBox.get(todayKey), 1);
 
       final undone = bloc.stream
@@ -71,7 +71,7 @@ void main() {
 
       expect(habitBox.get('Read')!.isDone, isFalse);
       expect(habitBox.get('Read')!.currentStreak, 0);
-      expect(logBox.get(logKey), isFalse);
+      expect(HabitDayLog.fromStorage(logBox.get(logKey), date: today).count, 0);
       expect(heatmapBox.containsKey(todayKey), isFalse);
 
       final analytics = bloc.computeAnalytics(AnalyticsRange.last30Days);

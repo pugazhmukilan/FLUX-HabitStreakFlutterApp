@@ -6,12 +6,14 @@ class HabitCompletionButton extends StatelessWidget {
     required this.isDone,
     required this.isScheduledToday,
     required this.onPressed,
+    this.onLongPress,
     super.key,
   });
 
   final bool isDone;
   final bool isScheduledToday;
   final VoidCallback? onPressed;
+  final VoidCallback? onLongPress;
 
   @override
   Widget build(BuildContext context) {
@@ -24,8 +26,9 @@ class HabitCompletionButton extends StatelessWidget {
     return IconButton(
       tooltip: tooltip,
       onPressed: onPressed,
+      onLongPress: onLongPress,
       icon: Icon(
-        isDone ? Icons.check_circle : Icons.check_rounded,
+        isDone ? Icons.check_circle : Icons.circle_outlined,
         color: isDone
             ? AppColors.greenTick
             : isScheduledToday

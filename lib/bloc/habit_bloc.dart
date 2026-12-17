@@ -11,6 +11,7 @@ import 'package:track/local_storage_repository.dart';
 import 'package:track/services/habit_reminder_scheduler.dart';
 import 'package:track/services/local_backup_service.dart';
 import 'package:track/services/notification_service.dart';
+import 'package:track/services/reminder_action.dart';
 
 part 'habit_event.dart';
 part 'habit_state.dart';
@@ -24,28 +25,35 @@ class HabitBloc extends Bloc<HabitEvent, HabitState> {
 
   final HabitReminderScheduler reminderScheduler;
   final Random _random = Random.secure();
+  final Map<String, int> _preLongPressCounts = {};
+  late final Future<void> _dataReady;
+  Future<void> _completionQueue = Future<void>.value();
 
   HabitBloc({HabitReminderScheduler? scheduler})
     : reminderScheduler = scheduler ?? NotificationService.instance,
       super(HabitInitial()) {
-    // Run the daily refresh check when the BLoC is created
-    _refreshthehabits();
+    _dataReady = _initializeHabitData();
     unawaited(_resyncAllReminders());
 
-    on<GetHabit>((event, emit) {
-      // Load all data from Hive and emit the loaded state
+    on<GetHabit>((event, emit) async {
+      await _dataReady;
+      await _refreshForToday();
       final snapshot = _loadSnapshot();
       emit(
         HabitLoaded(
           habits: snapshot.habits,
           heatmapEntries: snapshot.heatmapEntries,
+          todayLogs: snapshot.todayLogs,
         ),
       );
     });
 
-    on<GetHabitLog>((event, emit) {
+    on<GetHabitLog>((event, emit) async {
+      await _dataReady;
+      await _refreshForToday();
       final prefix = '${event.habitName}|';
       final entries = <ContributionEntry>[];
+      final dayLogs = <HabitDayLog>[];
       for (var key in logBox.keys) {
         if (key is! String) {
           continue;
@@ -58,27 +66,32 @@ class HabitBloc extends Bloc<HabitEvent, HabitState> {
         if (entryDate == null) {
           continue;
         }
-        final completed = logBox.get(keyString) ?? false;
-        entries.add(
-          ContributionEntry(
-            DateTime(entryDate.year, entryDate.month, entryDate.day),
-            completed ? 1 : 0,
-          ),
+        final dayLog = _readLog(
+          keyString,
+          date: entryDate,
+          fallbackTarget: habitBox.get(event.habitName)?.completionTarget ?? 1,
         );
+        dayLogs.add(dayLog);
+        entries.add(ContributionEntry(dayLog.date, dayLog.count > 0 ? 1 : 0));
       }
       entries.sort((a, b) => a.date.compareTo(b.date));
+      dayLogs.sort((a, b) => a.date.compareTo(b.date));
       final snapshot = _loadSnapshot();
       emit(
         HabitLogLoaded(
           habits: snapshot.habits,
           heatmapEntries: snapshot.heatmapEntries,
+          todayLogs: snapshot.todayLogs,
           habitName: event.habitName,
           entries: entries,
+          dayLogs: dayLogs,
         ),
       );
     });
 
-    on<GetAnalytics>((event, emit) {
+    on<GetAnalytics>((event, emit) async {
+      await _dataReady;
+      await _refreshForToday();
       emit(
         AnalyticsLoaded(
           range: event.range,
@@ -88,6 +101,7 @@ class HabitBloc extends Bloc<HabitEvent, HabitState> {
     });
 
     on<AddHabit>((event, emit) async {
+      await _dataReady;
       final habitName = event.habitName.trim();
       if (habitName.isEmpty) {
         _emitNotice(emit, 'Enter a habit name before saving.');
@@ -104,6 +118,7 @@ class HabitBloc extends Bloc<HabitEvent, HabitState> {
             ArchivedHabitConflict(
               habits: snapshot.habits,
               heatmapEntries: snapshot.heatmapEntries,
+              todayLogs: snapshot.todayLogs,
               habitName: habitName,
               scheduledDays: event.scheduledDays,
               reminderMinutes: event.reminderMinutes,
@@ -151,9 +166,24 @@ class HabitBloc extends Bloc<HabitEvent, HabitState> {
           final today = _today();
           updated.archived = false;
           updated.archivedAt = null;
-          if (updated.isDone && updated.lastUpdated.isBefore(today)) {
-            updated.isDone = false;
+          final logKey = _logKey(habitName, today);
+          if (updated.isScheduledOn(today) && !logBox.containsKey(logKey)) {
+            await _writeLog(
+              logKey,
+              HabitDayLog(
+                date: today,
+                count: 0,
+                target: updated.completionTarget,
+              ),
+            );
           }
+          updated.isDone =
+              updated.isScheduledOn(today) &&
+              _readLog(
+                logKey,
+                date: today,
+                fallbackTarget: updated.completionTarget,
+              ).isComplete;
           updated.lastUpdated = today;
           updated.currentStreak = _currentStreakFor(updated, habitName, today);
           if (updated.currentStreak > updated.highestStreak) {
@@ -253,7 +283,14 @@ class HabitBloc extends Bloc<HabitEvent, HabitState> {
       if (newHabit.isScheduledOn(today)) {
         final logKey = _logKey(habitName, today);
         if (!logBox.containsKey(logKey)) {
-          await logBox.put(logKey, false);
+          await _writeLog(
+            logKey,
+            HabitDayLog(
+              date: today,
+              count: 0,
+              target: newHabit.completionTarget,
+            ),
+          );
         }
       }
       String? reminderError;
@@ -268,6 +305,7 @@ class HabitBloc extends Bloc<HabitEvent, HabitState> {
     });
 
     on<ArchiveHabit>((event, emit) async {
+      await _dataReady;
       final habit = habitBox.get(event.habitName);
       if (habit == null || habit.archived) {
         add(GetHabit());
@@ -297,6 +335,7 @@ class HabitBloc extends Bloc<HabitEvent, HabitState> {
     });
 
     on<UnarchiveHabit>((event, emit) async {
+      await _dataReady;
       final habit = habitBox.get(event.habitName);
       if (habit == null || !habit.archived) {
         add(GetHabit());
@@ -308,9 +347,20 @@ class HabitBloc extends Bloc<HabitEvent, HabitState> {
       final today = DateTime(now.year, now.month, now.day);
       habit.archived = false;
       habit.archivedAt = null;
-      if (habit.isDone && habit.lastUpdated.isBefore(today)) {
-        habit.isDone = false;
+      final todayLogKey = _logKey(event.habitName, today);
+      if (habit.isScheduledOn(today) && !logBox.containsKey(todayLogKey)) {
+        await _writeLog(
+          todayLogKey,
+          HabitDayLog(date: today, count: 0, target: habit.completionTarget),
+        );
       }
+      habit.isDone = habit.isScheduledOn(today)
+          ? _readLog(
+              todayLogKey,
+              date: today,
+              fallbackTarget: habit.completionTarget,
+            ).isComplete
+          : false;
       habit.lastUpdated = today;
       habit.currentStreak = _currentStreakFor(habit, event.habitName, today);
       if (habit.currentStreak > habit.highestStreak) {
@@ -331,6 +381,7 @@ class HabitBloc extends Bloc<HabitEvent, HabitState> {
     });
 
     on<SetHabitReminder>((event, emit) async {
+      await _dataReady;
       final habit = habitBox.get(event.habitName);
       if (habit == null || habit.archived) {
         add(GetHabit());
@@ -360,6 +411,7 @@ class HabitBloc extends Bloc<HabitEvent, HabitState> {
     });
 
     on<UpdateHabit>((event, emit) async {
+      await _dataReady;
       final habit = habitBox.get(event.currentName);
       if (habit == null || habit.archived) {
         _emitNotice(emit, 'Restore this habit before editing it.');
@@ -401,13 +453,45 @@ class HabitBloc extends Bloc<HabitEvent, HabitState> {
       final updated = _copyHabit(habit)
         ..scheduledDays = Habit.normalizeScheduledDays(event.scheduledDays);
       _storeReminders(updated, reminders);
+      final today = _today();
+      if (updated.isScheduledOn(today)) {
+        final todayKey = _logKey(event.currentName, today);
+        final currentLog = logBox.containsKey(todayKey)
+            ? _readLog(
+                todayKey,
+                date: today,
+                fallbackTarget: previous.completionTarget,
+              )
+            : HabitDayLog(
+                date: today,
+                count: 0,
+                target: updated.completionTarget,
+              );
+        final targetChanged =
+            previous.completionTarget != updated.completionTarget;
+        final nextLog = targetChanged
+            ? currentLog.copyWith(
+                count: currentLog.count,
+                target: updated.completionTarget,
+              )
+            : currentLog;
+        if (!logBox.containsKey(todayKey) || targetChanged) {
+          await _writeLog(todayKey, nextLog);
+        }
+        updated.isDone = nextLog.isComplete;
+      } else {
+        updated.isDone = false;
+      }
       updated.currentStreak = _currentStreakFor(
         updated,
         event.currentName,
-        _today(),
+        today,
       );
       if (updated.currentStreak > updated.highestStreak) {
         updated.highestStreak = updated.currentStreak;
+      }
+      if (event.currentName != name) {
+        _preLongPressCounts.remove(event.currentName);
       }
 
       if (updated.effectiveReminders.isNotEmpty) {
@@ -427,6 +511,7 @@ class HabitBloc extends Bloc<HabitEvent, HabitState> {
           ..reminders = updated.reminders
           ..reminderMinutes = updated.reminderMinutes
           ..reminderIdBase = updated.reminderIdBase
+          ..isDone = updated.isDone
           ..currentStreak = updated.currentStreak
           ..highestStreak = updated.highestStreak;
         await habit.save();
@@ -443,36 +528,97 @@ class HabitBloc extends Bloc<HabitEvent, HabitState> {
       _emitNotice(emit, message);
     });
 
-    on<ToggleHabit>((event, emit) async {
-      final habit = habitBox.get(event.habitName);
-      if (habit == null || habit.archived || habit.isDone) {
-        return;
-      }
+    on<ToggleHabit>(
+      (event, emit) => _serializeCompletion(() async {
+        await _dataReady;
+        final habit = habitBox.get(event.habitName);
+        if (habit == null || habit.archived) {
+          return;
+        }
 
-      final today = _today();
-      if (!habit.isScheduledOn(today)) {
-        return;
-      }
+        final today = _today();
+        if (!habit.isScheduledOn(today)) {
+          return;
+        }
 
-      await _applyCompletion(event.habitName, today, true);
+        await _incrementToday(event.habitName, habit);
+      }),
+    );
+
+    on<ApplyReminderCompletion>((event, emit) {
+      return _serializeCompletion(() async {
+        try {
+          await _dataReady;
+          await _applyReminderCompletion(event.action);
+          if (!event.completed.isCompleted) {
+            event.completed.complete();
+          }
+        } catch (error, stackTrace) {
+          if (!event.completed.isCompleted) {
+            event.completed.completeError(error, stackTrace);
+          }
+        }
+      });
     });
 
-    on<UnmarkHabit>((event, emit) async {
-      final habit = habitBox.get(event.habitName);
-      if (habit == null || habit.archived || !habit.isDone) {
-        return;
+    on<CompleteHabitToTarget>(
+      (event, emit) => _serializeCompletion(() async {
+        await _dataReady;
+        final habit = habitBox.get(event.habitName);
+        if (habit == null || habit.archived) {
+          return;
+        }
+        final today = _today();
+        if (!habit.isScheduledOn(today)) {
+          return;
+        }
+        await _completeToday(event.habitName, habit);
+      }),
+    );
+
+    on<UnmarkHabit>(
+      (event, emit) => _serializeCompletion(() async {
+        await _dataReady;
+        final habit = habitBox.get(event.habitName);
+        if (habit == null || habit.archived) {
+          return;
+        }
+
+        await _decrementToday(event.habitName, habit);
+      }),
+    );
+
+    on<SetHabitCompletion>(
+      (event, emit) => _serializeCompletion(() async {
+        await _dataReady;
+        await _applyCompletion(
+          event.habitName,
+          event.date,
+          completed: event.completed,
+          count: event.count,
+        );
+      }),
+    );
+  }
+
+  Future<void> applyReminderAction(ReminderAction action) async {
+    final completed = Completer<void>();
+    add(ApplyReminderCompletion(action, completed));
+    await completed.future;
+  }
+
+  Future<String?> resolveNotificationHabit(String identifier) async {
+    await _dataReady;
+    for (final entry in habitBox.toMap().entries) {
+      if (entry.value.habitId == identifier) {
+        return entry.key.toString();
       }
-
-      await _applyCompletion(event.habitName, _today(), false);
-    });
-
-    on<SetHabitCompletion>((event, emit) async {
-      await _applyCompletion(event.habitName, event.date, event.completed);
-    });
+    }
+    return habitBox.containsKey(identifier) ? identifier : null;
   }
 
   List<HabitAnalytics> computeAnalytics(AnalyticsRange range) {
-    final logsByHabit = <String, Map<DateTime, bool>>{};
+    final logsByHabit = <String, Map<DateTime, HabitDayLog>>{};
     for (var key in logBox.keys) {
       if (key is! String) {
         continue;
@@ -487,8 +633,15 @@ class HabitBloc extends Bloc<HabitEvent, HabitState> {
         continue;
       }
       final day = DateTime(parsedDate.year, parsedDate.month, parsedDate.day);
-      logsByHabit.putIfAbsent(habitName, () => <DateTime, bool>{})[day] =
-          (logBox.get(key) ?? false) == true;
+      final habit = habitBox.get(habitName);
+      logsByHabit.putIfAbsent(
+        habitName,
+        () => <DateTime, HabitDayLog>{},
+      )[day] = _readLog(
+        key,
+        date: day,
+        fallbackTarget: habit?.completionTarget ?? 1,
+      );
     }
 
     final habits = habitBox.toMap().cast<String, Habit>();
@@ -498,7 +651,7 @@ class HabitBloc extends Bloc<HabitEvent, HabitState> {
           buildHabitAnalytics(
             habitName: entry.key,
             habit: entry.value,
-            logs: logsByHabit[entry.key] ?? const <DateTime, bool>{},
+            logs: logsByHabit[entry.key] ?? const <DateTime, HabitDayLog>{},
             range: range,
           ),
     ]..sort((a, b) => b.consistencyScore.compareTo(a.consistencyScore));
@@ -506,51 +659,119 @@ class HabitBloc extends Bloc<HabitEvent, HabitState> {
     return analytics;
   }
 
-  void _refreshthehabits() {
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
+  Future<void> _initializeHabitData() async {
+    await _migrateHabitIds();
+    await _migrateLegacyHabitLogs();
+    await _refreshForToday();
+  }
 
+  Future<void> _migrateHabitIds() async {
+    final usedIds = <String>{};
+    final validId = RegExp(r'^[a-f0-9]{32}$');
+    for (final key in habitBox.keys.toList()) {
+      final habit = habitBox.get(key);
+      if (habit == null) {
+        continue;
+      }
+      if (!validId.hasMatch(habit.habitId) || !usedIds.add(habit.habitId)) {
+        habit.habitId = Habit.generateHabitId();
+        while (!usedIds.add(habit.habitId)) {
+          habit.habitId = Habit.generateHabitId();
+        }
+        await habit.save();
+      }
+    }
+  }
+
+  Future<void> _migrateLegacyHabitLogs() async {
+    for (final key in logBox.keys.whereType<String>().toList()) {
+      final separator = key.lastIndexOf('|');
+      if (separator <= 0) {
+        continue;
+      }
+      final parsedDate = DateTime.tryParse(key.substring(separator + 1));
+      if (parsedDate == null) {
+        continue;
+      }
+      final date = DateTime(parsedDate.year, parsedDate.month, parsedDate.day);
+      final value = logBox.get(key);
+      if (value is bool) {
+        await _writeLog(
+          key,
+          HabitDayLog(date: date, count: value ? 1 : 0, target: 1),
+        );
+      } else {
+        _readLog(key, date: date, fallbackTarget: 1);
+      }
+    }
+  }
+
+  Future<void> _refreshForToday() async {
+    final today = _today();
     for (final key in habitBox.keys) {
+      final habitName = key.toString();
       final habit = habitBox.get(key);
       if (habit == null || habit.archived) {
         continue;
       }
 
-      var changesMade = false;
-
-      if (habit.isDone && habit.lastUpdated.isBefore(today)) {
-        habit.setisdonetofalse();
-        habit.updatedate();
-        if (habit.isScheduledOn(today)) {
-          final logKey = _logKey(key.toString(), today);
-          if (!logBox.containsKey(logKey)) {
-            logBox.put(logKey, false);
-          }
-        }
-        changesMade = true;
+      final logKey = _logKey(habitName, today);
+      final scheduledToday = habit.isScheduledOn(today);
+      var changed = false;
+      if (scheduledToday && !logBox.containsKey(logKey)) {
+        final completedToday =
+            habit.isDone &&
+            habit.lastUpdated.year == today.year &&
+            habit.lastUpdated.month == today.month &&
+            habit.lastUpdated.day == today.day;
+        await _writeLog(
+          logKey,
+          HabitDayLog(
+            date: today,
+            count: completedToday ? 1 : 0,
+            target: completedToday ? 1 : habit.completionTarget,
+          ),
+        );
+        changed = true;
+      }
+      final isDone =
+          scheduledToday &&
+          _readLog(
+            logKey,
+            date: today,
+            fallbackTarget: habit.completionTarget,
+          ).isComplete;
+      if (habit.isDone != isDone) {
+        habit.isDone = isDone;
+        changed = true;
+      }
+      if (habit.lastUpdated.isBefore(today)) {
+        habit.lastUpdated = today;
+        changed = true;
       }
 
-      final streak = _currentStreakFor(habit, key.toString(), today);
+      final streak = _currentStreakFor(habit, habitName, today);
       if (streak != habit.currentStreak) {
         habit.currentStreak = streak;
-        changesMade = true;
+        changed = true;
       }
       if (habit.currentStreak > habit.highestStreak) {
         habit.highestStreak = habit.currentStreak;
-        changesMade = true;
+        changed = true;
       }
 
-      if (changesMade) {
-        habit.save();
+      if (changed) {
+        await habit.save();
       }
     }
   }
 
   Future<void> _applyCompletion(
     String habitName,
-    DateTime date,
-    bool completed,
-  ) async {
+    DateTime date, {
+    required bool completed,
+    int? count,
+  }) async {
     final habit = habitBox.get(habitName);
     if (habit == null || habit.archived) {
       return;
@@ -569,24 +790,207 @@ class HabitBloc extends Bloc<HabitEvent, HabitState> {
     }
 
     final logKey = _logKey(habitName, day);
-    final wasCompleted = logBox.get(logKey) == true;
-    final isToday = day.isAtSameMomentAs(today);
-    final logChanged = wasCompleted != completed;
-    if (!logChanged && (!isToday || habit.isDone == completed)) {
+    final previous = _readLog(
+      logKey,
+      date: day,
+      fallbackTarget: habit.completionTarget,
+    );
+    final nextCount = count == null
+        ? (completed ? previous.target : 0)
+        : count.clamp(0, previous.target).toInt();
+    final updated = previous.copyWith(count: nextCount);
+    if (updated.count == previous.count && logBox.containsKey(logKey)) {
+      return;
+    }
+    if (day.isAtSameMomentAs(today)) {
+      _preLongPressCounts.remove(habitName);
+    }
+
+    await _saveDayCount(habitName, habit, previous: previous, updated: updated);
+  }
+
+  Future<void> _incrementToday(String habitName, Habit habit) async {
+    await _incrementOnDate(habitName, habit, _today());
+  }
+
+  Future<void> _incrementOnDate(
+    String habitName,
+    Habit habit,
+    DateTime date, {
+    String? actionId,
+    int? fallbackTarget,
+  }) async {
+    final day = DateTime(date.year, date.month, date.day);
+    final logKey = _logKey(habitName, day);
+    final current = logBox.containsKey(logKey)
+        ? _readLog(logKey, date: day, fallbackTarget: habit.completionTarget)
+        : HabitDayLog(
+            date: day,
+            count: 0,
+            target: fallbackTarget ?? habit.completionTarget,
+          );
+    if (actionId != null && current.processedActionIds.contains(actionId)) {
+      await _reconcileHeatmapDate(day);
+      return;
+    }
+    final nextCount = current.count < current.target
+        ? current.count + 1
+        : current.count;
+    final processedActionIds = {...current.processedActionIds};
+    if (actionId != null) {
+      processedActionIds.add(actionId);
+    }
+    if (nextCount == current.count &&
+        processedActionIds.length == current.processedActionIds.length) {
+      return;
+    }
+    if (day.isAtSameMomentAs(_today()) && nextCount != current.count) {
+      _preLongPressCounts.remove(habitName);
+    }
+    await _saveDayCount(
+      habitName,
+      habit,
+      previous: current,
+      updated: current.copyWith(
+        count: nextCount,
+        processedActionIds: processedActionIds,
+      ),
+    );
+  }
+
+  Future<void> _applyReminderCompletion(ReminderAction action) async {
+    Habit? habit;
+    String? habitName;
+    for (final entry in habitBox.toMap().entries) {
+      if (entry.value.habitId == action.habitId) {
+        habitName = entry.key.toString();
+        habit = entry.value;
+        break;
+      }
+    }
+    if (habit == null || habitName == null || habit.archived) {
+      return;
+    }
+    final reminderIsCurrent = habit.effectiveReminders.any(
+      (reminder) =>
+          reminder.notificationIdBase == action.reminderIdBase &&
+          reminder.timeMinutes == action.timeMinutes,
+    );
+    if (!reminderIsCurrent || !habit.scheduledDays.contains(action.weekday)) {
       return;
     }
 
-    if (logChanged) {
-      await logBox.put(logKey, completed);
-      await _adjustHeatmapCount(day, completed ? 1 : -1);
+    final today = _today();
+    final day = DateTime(
+      action.occurrenceDate.year,
+      action.occurrenceDate.month,
+      action.occurrenceDate.day,
+    );
+    if (day.isAfter(today) || day.weekday != action.weekday) {
+      return;
+    }
+    await _incrementOnDate(
+      habitName,
+      habit,
+      day,
+      actionId: action.actionId,
+      fallbackTarget: action.target,
+    );
+  }
+
+  Future<void> _reconcileHeatmapDate(DateTime date) async {
+    var completedHabits = 0;
+    for (final key in habitBox.keys) {
+      final habitName = key.toString();
+      final logKey = _logKey(habitName, date);
+      if (!logBox.containsKey(logKey)) {
+        continue;
+      }
+      if (_readLog(logKey, date: date, fallbackTarget: 1).count > 0) {
+        completedHabits++;
+      }
     }
 
+    final dateKey = _dateKey(date);
+    if (completedHabits == 0) {
+      await heatmapBox.delete(dateKey);
+    } else {
+      await heatmapBox.put(dateKey, completedHabits);
+    }
+  }
+
+  Future<void> _serializeCompletion(Future<void> Function() operation) {
+    final result = _completionQueue.then((_) => operation());
+    _completionQueue = result.then<void>(
+      (_) {},
+      onError: (Object error, StackTrace stackTrace) {},
+    );
+    return result;
+  }
+
+  Future<void> _completeToday(String habitName, Habit habit) async {
+    final today = _today();
+    final logKey = _logKey(habitName, today);
+    final current = _readLog(
+      logKey,
+      date: today,
+      fallbackTarget: habit.completionTarget,
+    );
+    if (current.count >= current.target) {
+      return;
+    }
+    _preLongPressCounts[habitName] = current.count;
+    await _saveDayCount(
+      habitName,
+      habit,
+      previous: current,
+      updated: current.copyWith(count: current.target),
+    );
+  }
+
+  Future<void> _decrementToday(String habitName, Habit habit) async {
+    final today = _today();
+    final logKey = _logKey(habitName, today);
+    final current = _readLog(
+      logKey,
+      date: today,
+      fallbackTarget: habit.completionTarget,
+    );
+    if (current.count == 0) {
+      return;
+    }
+    final restoredCount =
+        _preLongPressCounts.remove(habitName) ?? current.count - 1;
+    await _saveDayCount(
+      habitName,
+      habit,
+      previous: current,
+      updated: current.copyWith(count: restoredCount),
+    );
+  }
+
+  Future<void> _saveDayCount(
+    String habitName,
+    Habit habit, {
+    required HabitDayLog previous,
+    required HabitDayLog updated,
+  }) async {
+    final logKey = _logKey(habitName, updated.date);
+    await _writeLog(logKey, updated);
+    if (previous.count == 0 && updated.count > 0) {
+      await _adjustHeatmapCount(updated.date, 1);
+    } else if (previous.count > 0 && updated.count == 0) {
+      await _adjustHeatmapCount(updated.date, -1);
+    }
+
+    final today = _today();
+    final isToday = updated.date.isAtSameMomentAs(today);
     habit.currentStreak = _currentStreakFor(habit, habitName, today);
     if (habit.currentStreak > habit.highestStreak) {
       habit.highestStreak = habit.currentStreak;
     }
     if (isToday) {
-      habit.isDone = completed;
+      habit.isDone = updated.isComplete;
     }
     habit.lastUpdated = today;
     habit.lastStreakUpdate = today;
@@ -597,6 +1001,7 @@ class HabitBloc extends Bloc<HabitEvent, HabitState> {
 
   Future<void> _resyncAllReminders() async {
     try {
+      await _dataReady;
       final usedBases = <int>{};
       for (final habit in habitBox.values) {
         final reminders = _assignReminderBases(
@@ -624,6 +1029,7 @@ class HabitBloc extends Bloc<HabitEvent, HabitState> {
   }
 
   Future<void> replaceWithBackup(LocalBackupData backup) async {
+    await _dataReady;
     final oldHabits = Map<dynamic, dynamic>.from(habitBox.toMap());
     final oldHeatmap = Map<dynamic, dynamic>.from(heatmapBox.toMap());
     final oldLogs = Map<dynamic, dynamic>.from(logBox.toMap());
@@ -671,7 +1077,10 @@ class HabitBloc extends Bloc<HabitEvent, HabitState> {
         await heatmapBox.putAll(backup.heatmap);
       }
       if (backup.habitLogs.isNotEmpty) {
-        await logBox.putAll(backup.habitLogs);
+        await logBox.putAll({
+          for (final entry in backup.habitLogs.entries)
+            entry.key: entry.value.toStorage(),
+        });
       }
       if (backup.settings.isNotEmpty) {
         await settingsBox.putAll(backup.settings);
@@ -783,11 +1192,10 @@ class HabitBloc extends Bloc<HabitEvent, HabitState> {
         .where((key) => key.startsWith(prefix))
         .toList();
     for (final key in keys) {
-      if (logBox.get(key) == true) {
-        final date = DateTime.tryParse(key.substring(prefix.length));
-        if (date != null) {
-          await _adjustHeatmapCount(date, -1);
-        }
+      final date = DateTime.tryParse(key.substring(prefix.length));
+      if (date != null &&
+          _readLog(key, date: date, fallbackTarget: 1).count > 0) {
+        await _adjustHeatmapCount(date, -1);
       }
       await logBox.delete(key);
     }
@@ -799,6 +1207,7 @@ class HabitBloc extends Bloc<HabitEvent, HabitState> {
       HabitNotice(
         habits: snapshot.habits,
         heatmapEntries: snapshot.heatmapEntries,
+        todayLogs: snapshot.todayLogs,
         message: message,
       ),
     );
@@ -892,6 +1301,7 @@ class HabitBloc extends Bloc<HabitEvent, HabitState> {
       reminderMinutes: habit.reminderMinutes,
       reminderIdBase: habit.reminderIdBase,
       reminders: _storedReminders(habit),
+      habitId: habit.habitId,
     );
   }
 
@@ -907,9 +1317,14 @@ class HabitBloc extends Bloc<HabitEvent, HabitState> {
         .toList();
     await habitBox.put(newName, habit);
     for (final key in oldKeys) {
-      await logBox.put(
-        '$newName|${key.substring(prefix.length)}',
-        logBox.get(key),
+      final parsedDate = DateTime.tryParse(key.substring(prefix.length));
+      if (parsedDate == null) {
+        continue;
+      }
+      final date = DateTime(parsedDate.year, parsedDate.month, parsedDate.day);
+      await _writeLog(
+        _logKey(newName, date),
+        _readLog(key, date: date, fallbackTarget: habit.completionTarget),
       );
     }
     for (final key in oldKeys) {
@@ -929,14 +1344,31 @@ class HabitBloc extends Bloc<HabitEvent, HabitState> {
     }
   }
 
-  ({Map<String, Habit> habits, List<ContributionEntry> heatmapEntries})
+  ({
+    Map<String, Habit> habits,
+    List<ContributionEntry> heatmapEntries,
+    Map<String, HabitDayLog> todayLogs,
+  })
   _loadSnapshot() {
     final habits = habitBox.toMap().cast<String, Habit>();
+    final today = _today();
+    final todayLogs = <String, HabitDayLog>{
+      for (final entry in habits.entries)
+        entry.key: _readLog(
+          _logKey(entry.key, today),
+          date: today,
+          fallbackTarget: entry.value.completionTarget,
+        ),
+    };
     final heatmapEntries = heatmapBox.toMap().entries.map((entry) {
       // Keys are stored as strings 'yyyy-MM-dd', parse them back to DateTime
       return ContributionEntry(DateTime.parse(entry.key), entry.value);
     }).toList();
-    return (habits: habits, heatmapEntries: heatmapEntries);
+    return (
+      habits: habits,
+      heatmapEntries: heatmapEntries,
+      todayLogs: todayLogs,
+    );
   }
 
   DateTime _today() {
@@ -963,6 +1395,21 @@ class HabitBloc extends Bloc<HabitEvent, HabitState> {
     return '$habitName|${_dateKey(date)}';
   }
 
+  HabitDayLog _readLog(
+    String key, {
+    required DateTime date,
+    required int fallbackTarget,
+  }) {
+    final value = logBox.get(key);
+    if (value == null) {
+      return HabitDayLog(date: date, count: 0, target: fallbackTarget);
+    }
+    return HabitDayLog.fromStorage(value, date: date);
+  }
+
+  Future<void> _writeLog(String key, HabitDayLog log) =>
+      logBox.put(key, log.toStorage());
+
   int _currentStreakFor(Habit habit, String habitName, DateTime today) {
     final scheduled = habit.scheduledDays.toSet();
     if (scheduled.isEmpty) {
@@ -971,12 +1418,20 @@ class HabitBloc extends Bloc<HabitEvent, HabitState> {
 
     var cursor = _previousScheduledOnOrBefore(today, scheduled);
     if (cursor.isAtSameMomentAs(today) &&
-        logBox.get(_logKey(habitName, today)) != true) {
+        !_readLog(
+          _logKey(habitName, today),
+          date: today,
+          fallbackTarget: habit.completionTarget,
+        ).isComplete) {
       cursor = _previousScheduled(cursor, scheduled);
     }
 
     var streak = 0;
-    while (logBox.get(_logKey(habitName, cursor)) == true) {
+    while (_readLog(
+      _logKey(habitName, cursor),
+      date: cursor,
+      fallbackTarget: habit.completionTarget,
+    ).isComplete) {
       streak++;
       cursor = _previousScheduled(cursor, scheduled);
     }

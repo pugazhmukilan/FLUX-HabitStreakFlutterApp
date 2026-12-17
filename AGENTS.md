@@ -62,7 +62,11 @@
 - lib/Models/habithive.g.dart is hand-patched to keep defaults for fields 0-5.
   build_runner regenerates it without those defaults; restore them afterward.
 - Hive box heatmap: key = yyyy-MM-dd, value = int (daily completion count).
-- Hive box habitLogs: key = habitName|yyyy-MM-dd, value = bool (per-habit completion).
+- Hive box habitLogs: key = habitName|yyyy-MM-dd, value = a map containing
+  `date`, `count`, and `target`. Legacy boolean values migrate idempotently to
+  count 1/0 with target 1. Multiple reminders make a habit recurring with target
+  equal to reminder count; streaks require count >= target, while heatmap
+  contribution requires only count >= 1.
 - Hive box settings: generic box, currently reserved.
 
 ## Habit Detail Page
@@ -111,11 +115,22 @@
   an optional scheduler (tests use fakes/no-op) and resyncs on startup. Multiple
   reminder times are supported per habit, and each follows the habit's weekday
   schedule. iOS notification capacity is checked before reminder changes.
+- Habits have a stable `habitId` (Hive field 11), migrated for old local records
+  and included in backups. Notification payloads identify habits by this ID, not
+  by name.
+- Recurring habits store one daily count/target log, not per-tap events. Home taps
+  increment the count and long press fills the target; Undo restores the previous
+  count after long press or decrements by one otherwise. Backup import accepts
+  legacy boolean logs and exports the new count/target records.
 - NotificationService schedules one weekly notification per reminder per
-  scheduled weekday with ID notificationIdBase + weekday - 1, payload = habit name,
-  channel habit_reminders,
-  and DateTimeComponents.dayOfWeekAndTime. Android exact alarms fall back to
-  inexact; notification taps open HabitDetailPage via a global navigator key.
+  scheduled weekday with ID notificationIdBase + weekday - 1, a stable-ID
+  payload, channel habit_reminders, and
+  DateTimeComponents.dayOfWeekAndTime. Android exact alarms fall back to inexact;
+  notification body taps open HabitDetailPage via a global navigator key. A
+  "Mark as done" action queues an idempotent pending record outside Hive; the
+  main isolate applies it through the shared HabitBloc completion path. Never
+  open or write Hive from the notification background isolate. Action occurrence
+  IDs are persisted with that day's log to prevent duplicate increments.
 - Reminders may still fire on a day the habit was already completed (accepted).
 
 ## Analytics Page

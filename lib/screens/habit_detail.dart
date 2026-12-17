@@ -25,6 +25,7 @@ class _HabitDetailPageState extends State<HabitDetailPage> {
   late String _habitName;
   Habit? _lastHabit;
   List<ContributionEntry>? _lastEntries;
+  List<HabitDayLog>? _lastDayLogs;
 
   static const List<String> _weekdays = [
     'Mon',
@@ -82,10 +83,95 @@ class _HabitDetailPageState extends State<HabitDetailPage> {
     setState(() {
       _habitName = name;
       _lastEntries = null;
+      _lastDayLogs = null;
     });
     context.read<HabitBloc>()
       ..add(GetHabit())
       ..add(GetHabitLog(name));
+  }
+
+  Future<void> _openDayLogEditor(
+    DateTime date,
+    Habit? habit,
+    List<HabitDayLog> dayLogs,
+  ) async {
+    if (habit == null) {
+      return;
+    }
+    final day = DateTime(date.year, date.month, date.day);
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    HabitDayLog? existing;
+    for (final log in dayLogs) {
+      if (log.date == day) {
+        existing = log;
+        break;
+      }
+    }
+    final target = existing?.target ?? habit.completionTarget;
+    final currentCount = existing?.count ?? 0;
+    final editable =
+        !habit.archived &&
+        !day.isAfter(today) &&
+        !day.isBefore(today.subtract(const Duration(days: 365))) &&
+        habit.isScheduledOn(day);
+
+    final selectedCount = await showModalBottomSheet<int>(
+      context: context,
+      builder: (sheetContext) => SafeArea(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxHeight: 420),
+          child: ListView(
+            shrinkWrap: true,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 18, 20, 8),
+                child: Text(
+                  _formatDate(day),
+                  style: Theme.of(sheetContext).textTheme.titleMedium,
+                ),
+              ),
+              if (!editable)
+                const Padding(
+                  padding: EdgeInsets.fromLTRB(20, 8, 20, 20),
+                  child: Text('This day is read-only.'),
+                )
+              else
+                for (var count = 0; count <= target; count++)
+                  ListTile(
+                    leading: Icon(
+                      count == currentCount
+                          ? Icons.radio_button_checked
+                          : Icons.radio_button_unchecked,
+                      color: count == currentCount
+                          ? AppColors.greenprimary
+                          : null,
+                    ),
+                    title: Text(
+                      target > 1
+                          ? '$count/$target'
+                          : count == 0
+                          ? 'Missed'
+                          : 'Completed',
+                    ),
+                    onTap: () => Navigator.pop(sheetContext, count),
+                  ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (selectedCount == null || !mounted) {
+      return;
+    }
+    context.read<HabitBloc>().add(
+      SetHabitCompletion(
+        _habitName,
+        date: day,
+        completed: selectedCount > 0,
+        count: selectedCount,
+      ),
+    );
   }
 
   Future<void> _confirmDelete() async {
@@ -320,27 +406,45 @@ class _HabitDetailPageState extends State<HabitDetailPage> {
           }
           if (state is HabitLogLoaded) {
             _lastEntries = state.entries;
+            _lastDayLogs = state.dayLogs;
           }
 
           final habit = state is HabitLoaded
               ? state.habits[_habitName]
               : _lastHabit;
           final isArchived = habit?.archived ?? false;
-          final isDone = habit?.isDone ?? false;
+          final dayLogs = state is HabitLogLoaded
+              ? state.dayLogs
+              : _lastDayLogs ?? const <HabitDayLog>[];
+          final now = DateTime.now();
+          final today = DateTime(now.year, now.month, now.day);
+          final todayLog = state is HabitLoaded
+              ? state.todayLogs[_habitName] ??
+                    HabitDayLog(
+                      date: today,
+                      count: 0,
+                      target: habit?.completionTarget ?? 1,
+                    )
+              : HabitDayLog(
+                  date: today,
+                  count: 0,
+                  target: habit?.completionTarget ?? 1,
+                );
+          final isDone = todayLog.isComplete;
+          final todayCount = todayLog.count;
+          final todayTarget = todayLog.target;
           final currentStreak = habit?.currentStreak ?? 0;
           final highestStreak = habit?.highestStreak ?? 0;
           final entries = state is HabitLogLoaded
               ? state.entries
               : _lastEntries ?? const <ContributionEntry>[];
 
-          final now = DateTime.now();
-          final today = DateTime(now.year, now.month, now.day);
           final isScheduledToday = habit?.isScheduledOn(today) ?? true;
           final scheduleLabel = habit?.scheduleLabel ?? 'Every day';
           final reminders =
               habit?.effectiveReminders ?? const <HabitReminder>[];
           final oneYearAgo = DateTime(now.year - 1, now.month, now.day);
-          final logs = List<ContributionEntry>.from(entries)
+          final logs = List<HabitDayLog>.from(dayLogs)
             ..sort((a, b) => b.date.compareTo(a.date));
 
           return Column(
@@ -373,31 +477,7 @@ class _HabitDetailPageState extends State<HabitDetailPage> {
                     color: textColor,
                   ),
                   onCellTap: (date, value) {
-                    final completed = entries.any(
-                      (entry) =>
-                          entry.date.year == date.year &&
-                          entry.date.month == date.month &&
-                          entry.date.day == date.day &&
-                          entry.count > 0,
-                    );
-                    showModalBottomSheet(
-                      context: context,
-                      builder: (sheetContext) {
-                        return SafeArea(
-                          child: Padding(
-                            padding: const EdgeInsets.all(20),
-                            child: Text(
-                              '${_formatDate(date)} - ${completed ? 'Completed' : 'Missed'}',
-                              style: TextStyle(
-                                fontFamily: "schibstedGrotesk",
-                                fontSize: 16,
-                                color: textColor,
-                              ),
-                            ),
-                          ),
-                        );
-                      },
-                    );
+                    _openDayLogEditor(date, habit, dayLogs);
                   },
                 ),
               ),
@@ -512,6 +592,30 @@ class _HabitDetailPageState extends State<HabitDetailPage> {
                       ),
                     ),
                     const SizedBox(width: 12),
+                    if (todayTarget > 1)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 4),
+                        child: Text(
+                          '$todayCount/$todayTarget',
+                          style: TextStyle(
+                            fontFamily: 'schibstedGrotesk',
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: textColor,
+                          ),
+                        ),
+                      ),
+                    if (todayCount > 0 && !isDone && todayTarget > 1)
+                      IconButton(
+                        tooltip: 'Undo one completion',
+                        onPressed: isArchived
+                            ? null
+                            : () => context.read<HabitBloc>().add(
+                                UnmarkHabit(_habitName),
+                              ),
+                        icon: const Icon(Icons.undo_rounded),
+                        color: mutedColor,
+                      ),
                     ElevatedButton(
                       onPressed: isArchived
                           ? null
@@ -653,6 +757,20 @@ class _HabitDetailPageState extends State<HabitDetailPage> {
                                         : mutedColor,
                                   ),
                                 ),
+                                if (entry.target > 1) ...[
+                                  const SizedBox(width: 8),
+                                  Text(
+                                    '${entry.count}/${entry.target}',
+                                    style: TextStyle(
+                                      fontFamily: 'schibstedGrotesk',
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                      color: completed
+                                          ? AppColors.greenprimary
+                                          : mutedColor,
+                                    ),
+                                  ),
+                                ],
                               ],
                             ),
                           );

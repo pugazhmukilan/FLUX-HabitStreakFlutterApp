@@ -228,7 +228,14 @@ class _HomeState extends State<Home> {
                             final habitEntry = habitEntries[index];
                             final habitName = habitEntry.key;
                             final habitData = habitEntry.value;
-                            final isDone = habitData.isDone;
+                            final todayLog =
+                                data.todayLogs[habitName] ??
+                                HabitDayLog(
+                                  date: DateTime.now(),
+                                  count: 0,
+                                  target: habitData.completionTarget,
+                                );
+                            final isDone = todayLog.isComplete;
                             final currentStreak = habitData.currentStreak;
                             final highestStreak = habitData.highestStreak;
                             final isScheduledToday = habitData.isScheduledOn(
@@ -300,18 +307,51 @@ class _HomeState extends State<Home> {
                                         ),
                                       ],
                                     ),
-                              trailing: HabitCompletionButton(
-                                key: ValueKey(habitName),
-                                isDone: isDone,
-                                isScheduledToday: isScheduledToday,
-                                onPressed: isScheduledToday && !isDone
-                                    ? () {
-                                        HabitCelebration.show(context);
-                                        context.read<HabitBloc>().add(
-                                          ToggleHabit(habitName),
-                                        );
-                                      }
-                                    : null,
+                              trailing: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  if (todayLog.target > 1)
+                                    Padding(
+                                      padding: const EdgeInsets.only(left: 8),
+                                      child: Text(
+                                        '${todayLog.count}/${todayLog.target}',
+                                        style: const TextStyle(
+                                          fontFamily: 'schibstedGrotesk',
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    ),
+                                  HabitCompletionButton(
+                                    key: ValueKey(habitName),
+                                    isDone: isDone,
+                                    isScheduledToday: isScheduledToday,
+                                    onPressed:
+                                        isScheduledToday &&
+                                            todayLog.count < todayLog.target
+                                        ? () {
+                                            if (todayLog.count + 1 ==
+                                                todayLog.target) {
+                                              HabitCelebration.show(context);
+                                            }
+                                            context.read<HabitBloc>().add(
+                                              ToggleHabit(habitName),
+                                            );
+                                          }
+                                        : null,
+                                    onLongPress:
+                                        isScheduledToday &&
+                                            todayLog.target > 1 &&
+                                            todayLog.count < todayLog.target
+                                        ? () {
+                                            HabitCelebration.show(context);
+                                            context.read<HabitBloc>().add(
+                                              CompleteHabitToTarget(habitName),
+                                            );
+                                          }
+                                        : null,
+                                  ),
+                                ],
                               ),
                               onTap: () async {
                                 final habitBloc = context.read<HabitBloc>();

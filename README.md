@@ -34,7 +34,8 @@ FLUX is designed for people who want a simple way to stay consistent without a c
 - **Streaks**: See your current and highest streaks, calculated using the days you scheduled.
 - **Progress heatmaps**: View your activity over time in a GitHub-style heatmap. Open a habit's detail page for its own history and recent activity.
 - **Correct past entries**: In habit details, update eligible past scheduled days if you need to record or correct a completion. Future, rest, and out-of-range days cannot be edited.
-- **Local reminders**: Set multiple reminder times for a habit. Reminders follow that habit's selected weekdays, helping you remember at the right time.
+- **Local reminders and repeat goals**: Set multiple reminder times for a habit. With two or more reminders, each scheduled day has a matching completion target, so you can track routines such as three short practice sessions. A tap adds one, and a long press completes the target. Reminder notifications also include a **Mark as done** action so you can record progress without opening FLUX.
+- **Daily progress and streaks**: Recurring habits show progress such as `2/3`. The heatmap marks a day after the first completion, while streaks grow only when you reach that day's full target. Partial progress today does not break an existing streak; a past scheduled day left partial does.
 - **Archive and restore**: Archive habits you no longer track without losing their history. Restore them later, or start fresh if you add an archived habit again.
 - **Compact Home view**: Hide schedule, reminder, and streak details when you want to see more habits at once.
 - **Light and dark themes**: Choose the appearance that is comfortable for you; your theme preference is saved.

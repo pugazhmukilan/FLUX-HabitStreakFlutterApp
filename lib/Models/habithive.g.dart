@@ -70,13 +70,14 @@ class HabitAdapter extends TypeAdapter<Habit> {
       reminders: fields[10] == null
           ? []
           : (fields[10] as List?)?.cast<HabitReminder>(),
+      habitId: fields[11] as String? ?? '',
     );
   }
 
   @override
   void write(BinaryWriter writer, Habit obj) {
     writer
-      ..writeByte(11)
+      ..writeByte(12)
       ..writeByte(0)
       ..write(obj.isDone)
       ..writeByte(1)
@@ -98,7 +99,9 @@ class HabitAdapter extends TypeAdapter<Habit> {
       ..writeByte(9)
       ..write(obj.reminderIdBase)
       ..writeByte(10)
-      ..write(obj.reminders);
+      ..write(obj.reminders)
+      ..writeByte(11)
+      ..write(obj.habitId);
   }
 
   @override

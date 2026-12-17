@@ -262,7 +262,13 @@ void main() {
       expect(habitBox.containsKey('Read'), isFalse);
       expect(habitBox.get('Reading')!.reminderMinutes, 9 * 60);
       expect(logBox.containsKey('Read|2025-02-03'), isFalse);
-      expect(logBox.get('Reading|2025-02-03'), isTrue);
+      expect(
+        HabitDayLog.fromStorage(
+          logBox.get('Reading|2025-02-03'),
+          date: DateTime(2025, 2, 3),
+        ).count,
+        1,
+      );
       expect(heatmapBox.get('2025-02-03'), 1);
       expect(scheduler.syncCalls['Reading'], 1);
 

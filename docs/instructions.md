@@ -29,6 +29,9 @@ contribution heatmap, and persisting data locally with light and dark theme supp
   optional reminder row, then dispatches AddHabit.
 - Each habit tile shows its schedule and a bell when a reminder exists. The
   mark-complete button is disabled on days the habit is not scheduled for.
+  Habits with multiple reminders show their daily `count/target` in both
+  compact and expanded views; tapping adds one and long pressing fills the
+  target. The completion check and name strike-through appear only at target.
 - A compact-view toggle hides schedule, reminder, and streak details, leaving
   only each habit name and its completion control.
 - Habit tiles do not have a three-dot menu. The Habit Detail AppBar menu provides
@@ -57,9 +60,9 @@ contribution heatmap, and persisting data locally with light and dark theme supp
 ### HabitDetailPage (lib/screens/habit_detail.dart)
 - Opened when a habit on Home is tapped, or from a reminder notification.
 - Shows the per-habit ContributionHeatmap and the activity log below it.
-- Provides a Mark Complete action that dispatches ToggleHabit. A small AppBar Undo
-  icon dispatches UnmarkHabit and is shown only when the habit is completed today.
-  Undo is intentionally available only on this page, not on Home habit tiles.
+- Provides a Mark Complete action that dispatches ToggleHabit. Recurring habits
+  can be incremented repeatedly; an Undo action decrements today's count, and
+  after a Home long press it restores the count from before that long press.
 - Shows the habit schedule and all configured reminder times.
 - The AppBar three-dot menu opens the editor (name, schedule, and multiple
   reminder times) or offers Delete for the active habit. Delete archives it;
@@ -84,15 +87,23 @@ contribution heatmap, and persisting data locally with light and dark theme supp
   habit-data state without relying on having seen the preceding `HabitLoaded`.
 - HabitBloc runs a daily refresh routine that resets done flags and recalculates
   schedule-aware streaks when the day changes (archived habits are skipped).
-- Toggle logic only accepts completions on scheduled weekdays, updates the streak from
-  the habit logs, marks the habit done, updates the heatmap count, and reloads state.
-- Unmark logic only acts on a habit that is currently done: it writes today's log as
-  false, decrements today's heatmap count (removing the key at zero), recomputes the
-  streak, clears isDone, and reloads both habit and log state.
+- A habit with more than one reminder has a target equal to the reminder count;
+  all other habits have target one. Each habit/date has one log record containing
+  its date, count, and target. New scheduled days start at zero; a reminder
+  change updates today's target and clamps today's count without changing past
+  targets.
+- Toggle logic only accepts completions on scheduled weekdays and increments
+  today's count up to its target. The heatmap count changes only when that
+  habit's daily count crosses between zero and nonzero. A day counts toward a
+  streak only when count reaches target; today's partial count does not break
+  an existing streak, but a past partial scheduled day does.
+- Unmark decrements today's count (or restores the pre-long-press count), updates
+  today's completion state and heatmap contribution, recalculates streaks, and
+  reloads habit and log state.
 - `SetHabitCompletion` is the shared backfill path. It normalizes the date, rejects
-  future dates, dates older than one year, rest days, and archived habits, then writes
-  the log, adjusts the global heatmap count, recalculates current/highest streaks, and
-  updates `isDone` only when the edited date is today.
+  future dates, dates older than one year, rest days, and archived habits, then saves
+  a count from zero to that date's target, adjusts the global heatmap count,
+  recalculates current/highest streaks, and updates `isDone` only for today.
 - Delete sets `archived`/`archivedAt`, leaves history untouched, and cancels
   reminders. Unarchive clears the archive flags, resets a stale `isDone`,
   recalculates the streak, and reschedules reminders. `computeAnalytics` skips
@@ -110,7 +121,9 @@ contribution heatmap, and persisting data locally with light and dark theme supp
   name, and `DateTimeComponents.dayOfWeekAndTime`. iOS reminder changes are checked
   against the 64-notification limit. Android uses exact alarms when allowed and
   falls back to inexact; notification taps open HabitDetailPage via a global navigator key.
-- The habit log is read from the habitLogs box using the habitName|yyyy-MM-dd key format.
+- The habit log is read from the habitLogs box using the habitName|yyyy-MM-dd key
+  format. New values are `{date, count, target}` maps; legacy booleans migrate
+  idempotently to count 1 or 0 with target 1.
 - Analytics (`HabitBloc.computeAnalytics`) counts only scheduled weekdays as tracked
   days; unscheduled days are excluded from every derived metric.
 
@@ -125,7 +138,8 @@ contribution heatmap, and persisting data locally with light and dark theme supp
   reminders (a list of timeMinutes/notificationIdBase records). Each reminder uses
   the habit's scheduled weekdays and its own seven notification ID slots.
 - heatmap box: key is yyyy-MM-dd, value is the daily completion count.
-- habitLogs box: key is habitName|yyyy-MM-dd, value is the per-habit completion bool.
+- habitLogs box: key is habitName|yyyy-MM-dd, value is a `{date, count, target}`
+  record. Old boolean values migrate to count 1 or 0 with target 1.
 - settings box: generic box, currently reserved.
 - SharedPreferences keys: newuser, isDark.
 - `lib/Models/habithive.g.dart` is hand-maintained for backward-compatible defaults on

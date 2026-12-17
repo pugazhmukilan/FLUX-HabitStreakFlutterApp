@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
@@ -10,20 +13,63 @@ import 'package:track/screens/habit_detail.dart';
 import 'package:track/screens/home.dart';
 import 'package:track/screens/welcome.dart';
 import 'package:track/services/notification_service.dart';
+import 'package:track/services/pending_reminder_action_store.dart';
 import 'package:track/theme/colors.dart';
 
 final GlobalKey<NavigatorState> appNavigatorKey = GlobalKey<NavigatorState>();
 
-void _openHabit(String habitName) {
+final PendingReminderActionStore _pendingReminderActionStore =
+    PendingReminderActionStore();
+Future<void> _reminderActionDrain = Future<void>.value();
+
+Future<void> _openHabit(String payload) async {
+  final context = appNavigatorKey.currentContext;
   final navigator = appNavigatorKey.currentState;
-  if (navigator == null) {
+  if (context == null || navigator == null) {
     return;
   }
-  navigator.push(
+  final bloc = context.read<HabitBloc>();
+  var identifier = payload;
+  try {
+    final decoded = jsonDecode(payload);
+    if (decoded is Map && decoded['habitId'] is String) {
+      identifier = decoded['habitId'] as String;
+    }
+  } on FormatException {
+    // Older scheduled notifications used the habit name as their payload.
+  }
+  final habitName = await bloc.resolveNotificationHabit(identifier);
+  if (habitName == null || appNavigatorKey.currentState == null) {
+    return;
+  }
+  appNavigatorKey.currentState!.push(
     MaterialPageRoute<void>(
       builder: (_) => HabitDetailPage(habitName: habitName),
     ),
   );
+}
+
+Future<void> _processPendingReminderActions() {
+  _reminderActionDrain = _reminderActionDrain
+      .then((_) => _drainPendingReminderActions())
+      .catchError((Object error, StackTrace stackTrace) {
+        debugPrint('Could not apply a reminder action: $error');
+        debugPrintStack(stackTrace: stackTrace);
+      });
+  return _reminderActionDrain;
+}
+
+Future<void> _drainPendingReminderActions() async {
+  final context = appNavigatorKey.currentContext;
+  if (context == null) {
+    return;
+  }
+  final bloc = context.read<HabitBloc>();
+  final actions = await _pendingReminderActionStore.readPending();
+  for (final action in actions) {
+    await bloc.applyReminderAction(action);
+    await _pendingReminderActionStore.remove(action);
+  }
 }
 
 void main() async {
@@ -39,7 +85,10 @@ void main() async {
   await Hive.openBox('habitLogs');
 
   try {
-    await NotificationService.instance.initialize(onOpenHabit: _openHabit);
+    await NotificationService.instance.initialize(
+      onOpenHabit: (payload) => unawaited(_openHabit(payload)),
+      onPendingActionsAvailable: _processPendingReminderActions,
+    );
   } catch (error, stackTrace) {
     debugPrint('Notification initialization failed: $error');
     debugPrintStack(stackTrace: stackTrace);
@@ -55,10 +104,11 @@ void main() async {
   );
 
   WidgetsBinding.instance.addPostFrameCallback((_) {
-    final pendingHabit = NotificationService.instance.takePendingHabit();
-    if (pendingHabit != null) {
-      _openHabit(pendingHabit);
+    final pendingPayload = NotificationService.instance.takePendingTapPayload();
+    if (pendingPayload != null) {
+      unawaited(_openHabit(pendingPayload));
     }
+    unawaited(_processPendingReminderActions());
   });
 }
 

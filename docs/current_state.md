@@ -21,6 +21,11 @@
 - Streak tracking with current and highest streaks. Streaks are recalculated
   from logs over scheduled weekdays only, so rest days neither break nor extend
   a streak.
+- Habits with multiple reminders are recurring daily habits: their target is the
+  reminder count, and each scheduled day stores one `{date, count, target}` log.
+  Home shows progress in both tile modes; taps add one, long press completes the
+  target, and only full days count toward streaks. Today's partial progress does
+  not break an existing streak, while a past partial scheduled day does.
 - Completing a habit from Home or Habit Detail plays the Lottie confetti
   animation from `assets/animation/habit_complete.json`.
 - GitHub-style contribution heatmap.
@@ -41,13 +46,24 @@
   Detail AppBar. Delete hides the habit from Home and Analytics while retaining
   the record as archived, preserving history, and cancelling notifications.
   Settings lists deleted/archived habits for restore.
-- Past-day editing/backfill: tapping a heatmap cell on Habit Detail opens a day sheet that can mark the day complete or missed. Edits update the per-habit log, global heatmap count, and current/highest streaks; future days, dates older than the one-year heatmap window, rest days, and archived habits are rejected.
+- Past-day editing/backfill: tapping an eligible heatmap cell on Habit Detail
+  opens a count picker from zero through that date's saved target. Edits update
+  the per-habit log, global heatmap count, and current/highest streaks; future
+  days, dates older than the one-year heatmap window, rest days, and archived
+  habits are read-only.
 - Per-habit reminders: users can set multiple times per habit from the Habit
   Detail editor. Every time follows the habit's weekday schedule; individual
   reminders do not have separate weekday settings. Notifications repeat weekly
   through `flutter_local_notifications` plus `timezone`/`flutter_timezone`, and
-  continue while the app is closed. The Habit Detail page shows the scheduled
-  times. Reminder edits replace the habit's prior notifications; archiving
+  continue while the app is closed. Each notification includes a "Mark as done"
+  action that increments that date's progress without opening the app. A
+  background isolate writes an idempotent pending action to app-private storage;
+  the main isolate applies it through the same BLoC count/heatmap/streak path as
+  Home, without opening Hive in the background. Actions use a persisted habit ID
+  and reminder/date occurrence key, so duplicate deliveries do not increment
+  twice and actions tapped after midnight credit the reminder's scheduled day.
+  The Habit Detail page shows the scheduled times. Reminder edits replace the
+  habit's prior notifications; archiving
   cancels them and restoring reschedules them. iOS's 64-pending-notification
   limit is checked before reminder changes and reported to the user. Renaming
   migrates per-habit log keys without changing global heatmap counts. The
@@ -64,9 +80,13 @@
   at the bottom while the editor content scrolls. Archived habits cannot be edited.
 - Home habit tiles retain their mark-complete button (ToggleHabit) and open
   Habit Detail when tapped; archive/edit controls are not shown on the tiles.
-  The Home header provides a compact-view toggle: compact tiles show only the
-  habit name and completion control; full view shows schedule/reminder details
-  and streaks.
+  The completion control shows an empty circle before completion and a filled
+  green circle with a check afterward. The Home header provides a compact-view
+  toggle: compact tiles show only the habit name and completion control; full
+  view shows schedule/reminder details and streaks. Recurring habits show
+  `count/target` in both views; tap increments by one and long press completes
+  the target. Heatmap contribution is added on the first completion that day,
+  not per repetition.
 - Light-mode AppBars use the shared light-green `AppColors.green3` background;
   `green3` matches the heatmap's lightest green (`#E8F5E8`), and dark-mode
   AppBars use the existing black background. Dialogs use theme-aware surfaces
@@ -83,12 +103,20 @@
   and a no-op implementation. `HabitBloc` accepts an optional scheduler for tests
   and resyncs reminders on startup. Each reminder has a unique ID base; each
   scheduled weekday uses `notificationIdBase + weekday - 1`. Notifications use
-  channel `habit_reminders`, include the habit name as payload, and repeat via
-  `DateTimeComponents.dayOfWeekAndTime`. Android prefers exact alarms when
-  permitted and falls back to inexact alarms; the manifest declares notification,
-  boot, and exact-alarm permissions and plugin receivers. Notification taps open
-  `HabitDetailPage` through a global navigator key.
-- Tests: `test/habit_schedule_analytics_test.dart` verifies schedule-filtered
+  channel `habit_reminders`, carry the stable habit ID and reminder details in
+  their payload, and repeat via `DateTimeComponents.dayOfWeekAndTime`. Each
+  reminder has a "Mark as done" notification action. The background callback
+  persists an action journal outside Hive; the main isolate drains it through
+  `HabitBloc`, with the action occurrence ID stored alongside that day's log for
+  crash-safe deduplication. Android prefers exact alarms when permitted and
+  falls back to inexact alarms; the manifest declares notification, boot,
+  exact-alarm, scheduled-notification, and action receivers. iOS registers the
+  matching notification category. Notification body taps open `HabitDetailPage`
+  by habit ID through a global navigator key.
+- Tests: `test/habit_recurring_test.dart` verifies recurring counts, streaks,
+  target changes, undo, and idempotent legacy-log migration;
+  `test/local_backup_service_test.dart` verifies recurring and legacy backup
+  compatibility. `test/habit_schedule_analytics_test.dart` verifies schedule-filtered
   analytics; `test/widget_test.dart` covers weekday selection and the reminder
   picker; `test/habit_archive_history_test.dart` verifies archived history;
   `test/home_habit_actions_test.dart` verifies that actions are in Habit Detail,
@@ -97,6 +125,9 @@
   `test/habit_backfill_test.dart` covers past-day edits; and
   `test/habit_reminder_test.dart` covers multi-time reminders, schedule changes,
   capacity rejection, rename/log migration, archive/restore, and scheduler errors.
+  `test/habit_notification_action_test.dart` verifies recurring/normal action
+  progress, idempotency, archive/missing-habit handling, midnight attribution,
+  and durable pending-action storage.
 
 ## In Progress / Pending
 
@@ -107,7 +138,7 @@
 ## Known Issues
 
 - Debug prints in ThemeBloc.
-- Corrupted README characters and default pubspec description.
+- Default pubspec description.
 - Android may defer inexact reminders under battery optimization. iOS allows at
   most 64 pending notifications; changes that would exceed the limit are rejected
   with a user-facing explanation. Weekly reminders are not suppressed when the

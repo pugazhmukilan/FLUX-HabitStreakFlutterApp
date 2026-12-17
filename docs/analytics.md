@@ -28,7 +28,9 @@ Let `today` be the current local date (midnight). Logs are keyed by
   are calculated. All other days are rest days and are ignored entirely.
 - Tracked days: number of scheduled days from the range start through today.
   Days before a habit existed are never counted.
-- Completed days: tracked scheduled days whose log value is `true`.
+- Completed days: tracked scheduled days whose daily log count meets its saved
+  target (`count >= target`). Partial recurring days are not completed analytics
+  days.
 - Missed days: `tracked days - completed days`.
 - Completion rate: `completed days / tracked days`.
 - Consistency score: the completion rate as a whole percentage.
@@ -37,7 +39,7 @@ Let `today` be the current local date (midnight). Logs are keyed by
 
 - Current streak: read from the `Habit` record. It is recalculated from the
   logs over scheduled weekdays only, so a rest day neither breaks nor extends
-  the streak.
+  the streak. A day contributes only when its count reaches its saved target.
 - Best in range: the longest run of consecutive completed scheduled days inside
   the selected range.
 - Highest streak: the all-time value stored on the `Habit` record.

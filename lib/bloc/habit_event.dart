@@ -58,11 +58,13 @@ final class SetHabitCompletion extends HabitEvent {
   final String habitName;
   final DateTime date;
   final bool completed;
+  final int? count;
 
   SetHabitCompletion(
     this.habitName, {
     required this.date,
     required this.completed,
+    this.count,
   });
 }
 
@@ -70,6 +72,19 @@ final class ToggleHabit extends HabitEvent {
   final String habitName;
 
   ToggleHabit(this.habitName);
+}
+
+final class ApplyReminderCompletion extends HabitEvent {
+  final ReminderAction action;
+  final Completer<void> completed;
+
+  ApplyReminderCompletion(this.action, this.completed);
+}
+
+final class CompleteHabitToTarget extends HabitEvent {
+  final String habitName;
+
+  CompleteHabitToTarget(this.habitName);
 }
 
 final class UnmarkHabit extends HabitEvent {

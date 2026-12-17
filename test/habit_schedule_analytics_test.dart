@@ -8,9 +8,10 @@ void main() {
     final today = DateTime(now.year, now.month, now.day);
     final start = today.subtract(const Duration(days: 29));
 
-    final logs = <DateTime, bool>{};
+    final logs = <DateTime, HabitDayLog>{};
     for (var i = 0; i < 30; i++) {
-      logs[start.add(Duration(days: i))] = true;
+      final date = start.add(Duration(days: i));
+      logs[date] = HabitDayLog(date: date, count: 1, target: 1);
     }
 
     final habit = Habit(

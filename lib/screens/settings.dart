@@ -221,7 +221,7 @@ class _SettingsPageState extends State<SettingsPage> {
       final bytes = await _backupService.encode(
         habits: Hive.box<Habit>('habits').toMap().cast<String, Habit>(),
         heatmap: Hive.box<int>('heatmap').toMap().cast<String, int>(),
-        habitLogs: Hive.box('habitLogs').toMap().cast<String, bool>(),
+        habitLogs: Hive.box('habitLogs').toMap().cast<String, Object?>(),
         settings: Map<dynamic, dynamic>.from(Hive.box('settings').toMap()),
         isLight: context.read<ThemeBloc>().state is ThemeLight,
         passphrase: passphrase,

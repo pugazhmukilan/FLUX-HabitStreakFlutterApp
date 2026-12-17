@@ -152,7 +152,7 @@ class HabitAnalytics {
 HabitAnalytics buildHabitAnalytics({
   required String habitName,
   required Habit habit,
-  required Map<DateTime, bool> logs,
+  required Map<DateTime, HabitDayLog> logs,
   required AnalyticsRange range,
 }) {
   final now = DateTime.now();
@@ -189,7 +189,7 @@ HabitAnalytics buildHabitAnalytics({
     }
 
     trackedDays++;
-    final done = logs[date] ?? false;
+    final done = logs[date]?.isComplete ?? false;
     final weekday = date.weekday;
     weekdayTracked[weekday]++;
 
@@ -225,7 +225,7 @@ HabitAnalytics buildHabitAnalytics({
       if (date.isBefore(firstTracked) || !isScheduled(date)) {
         result.add(null);
       } else {
-        result.add(logs[date] ?? false);
+        result.add(logs[date]?.isComplete ?? false);
       }
     }
     return result;

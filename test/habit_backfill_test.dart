@@ -68,7 +68,13 @@ void main() {
     bloc.add(SetHabitCompletion('Read', date: yesterday, completed: true));
     await backfilled;
 
-    expect(logBox.get(logKey('Read', yesterday)), isTrue);
+    expect(
+      HabitDayLog.fromStorage(
+        logBox.get(logKey('Read', yesterday)),
+        date: yesterday,
+      ).count,
+      1,
+    );
     expect(heatmapBox.get(dateKey(yesterday)), 1);
     expect(habitBox.get('Read')!.currentStreak, 1);
     expect(habitBox.get('Read')!.isDone, isFalse);
@@ -79,7 +85,13 @@ void main() {
     bloc.add(SetHabitCompletion('Read', date: todayDate, completed: true));
     await completedToday;
 
-    expect(logBox.get(logKey('Read', todayDate)), isTrue);
+    expect(
+      HabitDayLog.fromStorage(
+        logBox.get(logKey('Read', todayDate)),
+        date: todayDate,
+      ).count,
+      1,
+    );
     expect(heatmapBox.get(dateKey(todayDate)), 1);
     expect(habitBox.get('Read')!.currentStreak, 2);
     expect(habitBox.get('Read')!.isDone, isTrue);
@@ -90,7 +102,13 @@ void main() {
     bloc.add(SetHabitCompletion('Read', date: yesterday, completed: false));
     await missedYesterday;
 
-    expect(logBox.get(logKey('Read', yesterday)), isFalse);
+    expect(
+      HabitDayLog.fromStorage(
+        logBox.get(logKey('Read', yesterday)),
+        date: yesterday,
+      ).count,
+      0,
+    );
     expect(heatmapBox.get(dateKey(yesterday)), isNull);
     expect(habitBox.get('Read')!.currentStreak, 1);
 
