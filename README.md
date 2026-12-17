@@ -23,17 +23,23 @@
 
 ## 🌟 About The Project
 
-FLUX isn't just another habit tracker; it's a visual journey of your commitment. Built with a clean, minimalist aesthetic, FLUX helps you focus on what truly matters: building consistent, positive habits. With a satisfying GitHub-style heatmap, you can watch your progress grow day by day, turning small efforts into a powerful streak of success.
+FLUX is a personal habit tracker that helps you turn small, repeatable actions into lasting routines. Add the habits you want to build, choose the days you plan to do them, and track your progress with streaks and a GitHub-style heatmap. Your habit data is stored locally on your device, and encrypted backups let you carry it to another device.
 
-Whether you prefer a bright, clean interface or a sleek dark mode, FLUX adapts to your style. Every interaction is designed to be simple and intuitive, from adding a new habit to marking it complete with a single tap. Stop managing lists and start building a better you, one day at a time.
+FLUX is designed for people who want a simple way to stay consistent without a complicated planning system. A quick daily check-in shows what is scheduled, what is complete, and how your effort adds up over time.
 
 ## ✨ Features
 
-- **Track Daily Habits**: Easily add, complete, and delete your daily habits.
-- **Contribution Heatmap**: Visualize your consistency and streaks with a GitHub-style heatmap.
-- **Light & Dark Mode**: Seamlessly switch between light and dark themes to suit your preference.
-- **Persistent Storage**: Your habits are saved locally on your device using the high-performance **Hive** database.
-- **Clean & Minimalist UI**: A beautiful, clutter-free interface that keeps you focused on your goals.
+- **Flexible habit schedules**: Choose the weekdays for each habit, so routines fit your real schedule. Rest days are not treated as missed days.
+- **Quick daily tracking**: Mark a habit complete from Home with one tap. The habit detail page also lets you undo today's completion.
+- **Streaks**: See your current and highest streaks, calculated using the days you scheduled.
+- **Progress heatmaps**: View your activity over time in a GitHub-style heatmap. Open a habit's detail page for its own history and recent activity.
+- **Correct past entries**: In habit details, update eligible past scheduled days if you need to record or correct a completion. Future, rest, and out-of-range days cannot be edited.
+- **Local reminders**: Set multiple reminder times for a habit. Reminders follow that habit's selected weekdays, helping you remember at the right time.
+- **Archive and restore**: Archive habits you no longer track without losing their history. Restore them later, or start fresh if you add an archived habit again.
+- **Compact Home view**: Hide schedule, reminder, and streak details when you want to see more habits at once.
+- **Light and dark themes**: Choose the appearance that is comfortable for you; your theme preference is saved.
+- **Encrypted backup and restore**: Export your data to a `.fluxbackup` file protected by a passphrase, then import it on another device. Import replaces the app's current data after a clear confirmation, so export a backup first if you want to keep the current data.
+- **On-device storage**: Habits and progress are saved locally, so you can use FLUX without creating an account or relying on cloud sync.
 
 ## 📸 Screenshots
 
@@ -71,39 +77,14 @@ Whether you prefer a bright, clean interface or a sleek dark mode, FLUX adapts t
 - **[BLoC](https://bloclibrary.dev/)** - A predictable state management library for Dart that helps implement the BLoC design pattern.
 - **[Hive](https://pub.dev/packages/hive)** - A lightweight and blazing fast key-value database written in pure Dart.
 
-## 🏗️ How It Works: A Developer's Perspective
+## 🏗️ Project Structure
 
-This app follows a clean architecture pattern, separating business logic from the UI layer.
-
-### 1. State Management (BLoC)
-
-The core of the app's logic is managed by two BLoCs:
-
--   **`ThemeBloc`**: Handles toggling between light and dark modes. It listens for a `ToggleTheme` event and emits a new `ThemeState` (`ThemeLight` or `ThemeDark`), which the UI uses to rebuild the `MaterialApp` with the correct theme.
-
--   **`HabitBloc`**: Manages all logic related to habits and the heatmap.
-    -   **Events**: The UI dispatches events like `GetHabit`, `AddHabit`, `ToggleHabit`, and `DeleteHabit`.
-    -   **State**: The BLoC processes these events, interacts with the Hive database, and emits a single, unified state: `HabitLoaded`. This state contains all the data the UI needs:
-        -   `Map<String, Habit> habits`: The list of all habits.
-        -   `List<ContributionEntry> heatmapEntries`: The dataset for the heatmap visualization.
-    -   **UI Reaction**: The `home.dart` screen uses a single `BlocBuilder` that listens for the `HabitLoaded` state. When a new state is emitted, the entire UI (both the heatmap and the habit list) rebuilds with the new data, ensuring consistency.
-
-### 2. Data Persistence (Hive)
-
-Instead of in-memory storage, the app uses **Hive** for fast and reliable local persistence.
-
--   **Boxes**: The database is organized into "boxes" (similar to tables):
-    -   `habits`: A box that stores `Habit` objects. The **key** is the habit name (a `String`), and the **value** is the `Habit` object itself.
-    -   `heatmap`: A box that stores the contribution count for each day. The **key** is a date formatted as a `String` (`'yyyy-MM-dd'`), and the **value** is an `int`.
-    -   `settings`: A general-purpose box for other data.
-
--   **TypeAdapters**: The `Habit` model is annotated with `@HiveType` and `@HiveField`. A `TypeAdapter` (`habit.g.dart`) is generated by `build_runner`, which allows Hive to store and retrieve native `Habit` objects directly without manual JSON serialization.
-
-### 3. UI Layer
-
--   **`home.dart`**: This is the main screen of the application. It is a `StatefulWidget` that dispatches the initial `GetHabit` event in `initState`.
--   **`BlocBuilder`**: The entire body of the `Scaffold` is wrapped in a `BlocBuilder<HabitBloc, HabitState>`. This ensures that whenever the `HabitBloc` emits a new state, the UI efficiently rebuilds only the necessary parts with the latest data from the `HabitLoaded` state.
--   **Events on UI Interaction**: User actions, like tapping a checkbox or adding a new habit, trigger `onTap` or `onPressed` callbacks that dispatch the corresponding events to the `HabitBloc`, completing the event-state loop.
+- **`lib/screens/`**: App screens, including onboarding, Home, Settings, and habit details.
+- **`lib/widgets/`**: Reusable interface components such as habit controls, weekday selection, and reminder pickers.
+- **`lib/bloc/`**: Habit and theme state management and application logic.
+- **`lib/Models/`**: Habit data models and analytics calculations.
+- **`lib/services/`**: Local backup and notification scheduling services.
+- **Local persistence**: Hive stores habits, completion logs, and heatmap data; SharedPreferences stores simple preferences such as the theme.
 
 ## 🚀 Getting Started
 
