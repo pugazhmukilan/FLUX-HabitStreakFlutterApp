@@ -8,6 +8,7 @@ import 'package:track/screens/edit_habit.dart';
 import 'package:track/theme/colors.dart';
 import 'package:track/widgets/adaptive_contribution_heatmap.dart';
 import 'package:track/widgets/habit_celebration.dart';
+import 'package:track/widgets/app_notification.dart';
 import 'package:track/widgets/reminder_picker.dart';
 import 'package:track/widgets/streakWidget.dart';
 
@@ -306,9 +307,11 @@ class _HabitDetailPageState extends State<HabitDetailPage> {
               Navigator.pop(context);
               return;
             }
-            ScaffoldMessenger.of(context)
-              ..hideCurrentSnackBar()
-              ..showSnackBar(SnackBar(content: Text(state.message)));
+            AppNotification.show(
+              context,
+              state.message,
+              type: AppNotification.typeForMessage(state.message),
+            );
           }
         },
         builder: (context, state) {

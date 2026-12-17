@@ -39,6 +39,18 @@ contribution heatmap, and persisting data locally with light and dark theme supp
 ### SettingsPage (lib/screens/settings.dart)
 - Opened from the Home AppBar.
 - Hosts the dark-mode switch (dispatches ToggleTheme).
+- Export backup creates an encrypted `.fluxbackup` file in a user-selected
+  save location with a date/time filename. The user must confirm a passphrase
+  and keep it for import; the passphrase dialogs explain its purpose briefly
+  and let users reveal or hide their entry.
+- Import accepts only `.fluxbackup` files, validates the authenticated payload
+  before asking confirmation, then replaces all local habits, logs, heatmap,
+  archived state, settings, and theme. The confirmation warns that replacement
+  is complete and cannot be undone. Failed validation or storage/scheduler
+  failures must preserve the previous local data.
+- Passphrase dialogs scroll safely when the keyboard is open, explain the
+  passphrase briefly, and allow it to be shown or hidden. Notifications use
+  dismissible, theme-aware floating cards with success/error/neutral colors.
 - Lists deleted/archived habits with Restore (UnarchiveHabit).
 - Restore actions ask for confirmation before reactivating the habit.
 

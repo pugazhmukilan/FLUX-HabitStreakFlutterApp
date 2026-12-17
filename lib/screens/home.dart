@@ -13,6 +13,7 @@ import 'package:track/widgets/weekday_selector.dart';
 import 'package:track/screens/habit_detail.dart';
 import 'package:track/screens/settings.dart';
 import 'package:track/widgets/adaptive_contribution_heatmap.dart';
+import 'package:track/widgets/app_notification.dart';
 
 class Home extends StatefulWidget {
   const Home({super.key});
@@ -41,9 +42,11 @@ class _HomeState extends State<Home> {
           return;
         }
         if (state is HabitNotice) {
-          ScaffoldMessenger.of(context)
-            ..hideCurrentSnackBar()
-            ..showSnackBar(SnackBar(content: Text(state.message)));
+          AppNotification.show(
+            context,
+            state.message,
+            type: AppNotification.typeForMessage(state.message),
+          );
         }
       },
       child: Scaffold(
@@ -165,12 +168,14 @@ class _HomeState extends State<Home> {
                                       Brightness.light
                                   ? AppColors.greydark
                                   : AppColors.greylight,
-                              minimumSize: const Size(36, 36),
-                              maximumSize: const Size(36, 36),
+                              minimumSize: const Size(40, 40),
+                              maximumSize: const Size(40, 40),
                               padding: EdgeInsets.zero,
                               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                               visualDensity: VisualDensity.compact,
-                              shape: const CircleBorder(),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(8),
+                              ),
                             ),
                             onPressed: () {
                               setState(() => _compactView = !_compactView);

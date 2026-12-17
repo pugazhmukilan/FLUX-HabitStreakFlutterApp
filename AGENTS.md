@@ -16,6 +16,8 @@
 - State management: bloc / flutter_bloc
 - Local database: hive / hive_flutter
 - Key-value preferences: shared_preferences
+- Backup export/import: file_picker with passphrase-derived AES-GCM encryption
+  and authenticated integrity validation
 - Heatmap visualization: contribution_heatmap
 - Local notifications: flutter_local_notifications + timezone + flutter_timezone
 - Linting: flutter_lints
@@ -39,10 +41,15 @@
   weekday_selector, reminder_picker)
 - Services: lib/services/ (HabitReminderScheduler interface, NotificationService)
 - Storage: lib/local_storage_repository.dart (SharedPreferences) + Hive boxes
+- Backups: lib/services/local_backup_service.dart encodes/validates portable
+  backup files; HabitBloc coordinates replacement and reminder resync.
 
 ## Key Data Facts
 
 - SharedPreferences keys: newuser, isDark.
+- FLUX backups use `.fluxbackup` and a user-held passphrase. AES-256-GCM with
+  PBKDF2-HMAC-SHA256 authenticates/encrypts habits, logs, heatmap, settings,
+  and theme preference. Import validates before replacing local data.
 - Hive box habits: key = habit name, value = Habit (typeId 0: isDone, lastUpdated,
   currentStreak, highestStreak, lastStreakUpdate, scheduledDays [ISO weekdays,
   Monday = 1 ... Sunday = 7; missing field defaults to every day], archived

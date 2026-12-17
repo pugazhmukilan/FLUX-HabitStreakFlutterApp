@@ -46,6 +46,8 @@ dependencies:
   timezone: ^0.11.2
   flutter_timezone: ^5.1.1
   lottie: ^3.3.3
+  file_picker: ^13.6.0
+  cryptography: ^2.9.0
 
 dev_dependencies:
   flutter_test:

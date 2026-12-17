@@ -7,7 +7,9 @@ import 'package:flutter/foundation.dart';
 import 'package:hive/hive.dart';
 import 'package:track/Models/habit_analytics.dart';
 import 'package:track/Models/habithive.dart';
+import 'package:track/local_storage_repository.dart';
 import 'package:track/services/habit_reminder_scheduler.dart';
+import 'package:track/services/local_backup_service.dart';
 import 'package:track/services/notification_service.dart';
 
 part 'habit_event.dart';
@@ -618,6 +620,114 @@ class HabitBloc extends Bloc<HabitEvent, HabitState> {
     } catch (error, stackTrace) {
       debugPrint('Reminder resync failed: $error');
       debugPrintStack(stackTrace: stackTrace);
+    }
+  }
+
+  Future<void> replaceWithBackup(LocalBackupData backup) async {
+    final oldHabits = Map<dynamic, dynamic>.from(habitBox.toMap());
+    final oldHeatmap = Map<dynamic, dynamic>.from(heatmapBox.toMap());
+    final oldLogs = Map<dynamic, dynamic>.from(logBox.toMap());
+    final oldSettings = Map<dynamic, dynamic>.from(settingsBox.toMap());
+    final oldIsLight = LocalStorageRepository.getTheme();
+    final importedHabits = <String, Habit>{};
+    final usedReminderBases = <int>{};
+    for (final entry in backup.habits.entries) {
+      final habit = _copyHabit(entry.value);
+      _storeReminders(
+        habit,
+        _assignReminderBases(_storedReminders(habit), usedReminderBases),
+      );
+      importedHabits[entry.key] = habit;
+    }
+
+    try {
+      for (final entry in oldHabits.entries) {
+        await reminderScheduler.cancelHabit(
+          entry.key as String,
+          entry.value as Habit,
+        );
+      }
+    } catch (error) {
+      try {
+        await reminderScheduler.resyncAll(oldHabits.cast<String, Habit>());
+      } catch (restoreError) {
+        throw StateError(
+          'Could not stop existing reminders ($error), and restoring them '
+          'also failed ($restoreError).',
+        );
+      }
+      throw StateError('Could not prepare reminders for import: $error');
+    }
+
+    try {
+      await habitBox.clear();
+      await heatmapBox.clear();
+      await logBox.clear();
+      await settingsBox.clear();
+      if (importedHabits.isNotEmpty) {
+        await habitBox.putAll(importedHabits);
+      }
+      if (backup.heatmap.isNotEmpty) {
+        await heatmapBox.putAll(backup.heatmap);
+      }
+      if (backup.habitLogs.isNotEmpty) {
+        await logBox.putAll(backup.habitLogs);
+      }
+      if (backup.settings.isNotEmpty) {
+        await settingsBox.putAll(backup.settings);
+      }
+      if (!await LocalStorageRepository.setTheme(backup.isLight)) {
+        throw StateError('Could not save the imported theme preference.');
+      }
+      await reminderScheduler.resyncAll(importedHabits);
+      add(GetHabit());
+    } catch (error) {
+      try {
+        await _restoreBackupSnapshot(
+          habits: oldHabits,
+          heatmap: oldHeatmap,
+          logs: oldLogs,
+          settings: oldSettings,
+          isLight: oldIsLight,
+        );
+        await reminderScheduler.resyncAll(oldHabits.cast<String, Habit>());
+      } catch (restoreError) {
+        throw StateError(
+          'Import failed ($error), and restoring the previous data also '
+          'failed ($restoreError).',
+        );
+      }
+      throw StateError(
+        'Import failed; your previous data was restored: $error',
+      );
+    }
+  }
+
+  Future<void> _restoreBackupSnapshot({
+    required Map<dynamic, dynamic> habits,
+    required Map<dynamic, dynamic> heatmap,
+    required Map<dynamic, dynamic> logs,
+    required Map<dynamic, dynamic> settings,
+    required bool isLight,
+  }) async {
+    await habitBox.clear();
+    await heatmapBox.clear();
+    await logBox.clear();
+    await settingsBox.clear();
+    if (habits.isNotEmpty) {
+      await habitBox.putAll(habits.cast<String, Habit>());
+    }
+    if (heatmap.isNotEmpty) {
+      await heatmapBox.putAll(heatmap.cast<String, int>());
+    }
+    if (logs.isNotEmpty) {
+      await logBox.putAll(logs);
+    }
+    if (settings.isNotEmpty) {
+      await settingsBox.putAll(settings);
+    }
+    if (!await LocalStorageRepository.setTheme(isLight)) {
+      throw StateError('Could not restore the previous theme preference.');
     }
   }
 

@@ -28,6 +28,15 @@
   based on the green cell's luminance, keeping dates legible at every intensity.
 - Light and dark theme persistence.
 - Local persistence via Hive and SharedPreferences.
+- Settings supports encrypted `.fluxbackup` export to a user-selected location
+  and authenticated import with a passphrase. Import validates the complete
+  payload, clearly confirms full replacement, replaces habits/logs/heatmap/
+  settings/theme, then resyncs reminders; failure restores the previous data.
+  Export filenames include a local date/time suffix, and import/export dialogs
+  use the theme-aware header, keyboard-safe scrolling, and passphrase
+  visibility controls. Incorrect passphrases have specific error feedback.
+- App notifications use a theme-aware, dismissible floating card for five
+  seconds: green for success, red for errors, and a neutral surface otherwise.
 - The Home habit row has no actions menu; its three-dot menu is on the Habit
   Detail AppBar. Delete hides the habit from Home and Analytics while retaining
   the record as archived, preserving history, and cancelling notifications.

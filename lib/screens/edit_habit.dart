@@ -6,6 +6,7 @@ import 'package:track/bloc/habit_bloc.dart';
 import 'package:track/theme/colors.dart';
 import 'package:track/widgets/reminder_picker.dart';
 import 'package:track/widgets/weekday_selector.dart';
+import 'package:track/widgets/app_notification.dart';
 
 class EditHabitPage extends StatefulWidget {
   const EditHabitPage({
@@ -92,11 +93,7 @@ class _EditHabitPageState extends State<EditHabitPage> {
   }
 
   void _showDuplicateReminder() {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        const SnackBar(content: Text('That reminder time is already added.')),
-      );
+    AppNotification.show(context, 'That reminder time is already added.');
   }
 
   void _save() {
@@ -127,9 +124,11 @@ class _EditHabitPageState extends State<EditHabitPage> {
           Navigator.pop(context, _nameController.text.trim());
           return;
         }
-        ScaffoldMessenger.of(context)
-          ..hideCurrentSnackBar()
-          ..showSnackBar(SnackBar(content: Text(state.message)));
+        AppNotification.show(
+          context,
+          state.message,
+          type: AppNotification.typeForMessage(state.message),
+        );
       },
       child: Scaffold(
         appBar: AppBar(
