@@ -42,7 +42,16 @@ Future<bool> requestReminderNotificationPermission(BuildContext context) async {
   );
   if (openSettings == true) {
     try {
-      await NotificationService.instance.openAppNotificationSettings();
+      final opened = await NotificationService.instance
+          .openAppNotificationSettings();
+      if (!opened && context.mounted) {
+        AppNotification.show(
+          context,
+          'Could not open notification settings. Please enable notifications '
+          'for FLUX in your phone Settings.',
+          type: AppNotificationType.error,
+        );
+      }
     } catch (error) {
       if (context.mounted) {
         AppNotification.show(

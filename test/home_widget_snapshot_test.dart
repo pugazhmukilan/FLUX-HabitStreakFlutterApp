@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:contribution_heatmap/contribution_heatmap.dart';
+
 import 'package:track/Models/habithive.dart';
 import 'package:track/bloc/habit_bloc.dart';
 import 'package:track/services/home_widget_snapshot.dart';
@@ -43,7 +43,7 @@ void main() {
           'Rest day habit': restDay,
           'Archived': archived,
         },
-        heatmapEntries: [ContributionEntry(wednesday, 2)],
+        heatmapEntries: const [],
         todayLogs: {
           'Water': HabitDayLog(date: wednesday, count: 1, target: 2),
           'Walk': HabitDayLog(date: wednesday, count: 1, target: 1),
@@ -57,10 +57,8 @@ void main() {
       expect(snapshot.habits.first.target, 2);
       expect(snapshot.doneCount, 1);
       expect(snapshot.totalCount, 2);
-      expect(snapshot.bestStreak, 8);
       expect(snapshot.hasHabits, isTrue);
       expect(snapshot.hasScheduledHabits, isTrue);
-      expect(snapshot.heatmapColors, hasLength(91));
     },
   );
 
@@ -115,5 +113,29 @@ void main() {
     expect(restDay.totalCount, 0);
     expect(empty.hasHabits, isFalse);
     expect(empty.hasScheduledHabits, isFalse);
+  });
+
+  test('snapshot preserves app light and dark theme flag', () {
+    final state = HabitLoaded(
+      habits: {'Read': habit()},
+      heatmapEntries: const [],
+      todayLogs: const {},
+    );
+
+    final light = HomeWidgetSnapshot.fromHabitState(
+      state,
+      now: wednesday,
+      isDark: false,
+    );
+    final dark = HomeWidgetSnapshot.fromHabitState(
+      state,
+      now: wednesday,
+      isDark: true,
+    );
+
+    expect(light.isDark, isFalse);
+    expect(light.toJson()['isDark'], isFalse);
+    expect(dark.isDark, isTrue);
+    expect(dark.toJson()['isDark'], isTrue);
   });
 }

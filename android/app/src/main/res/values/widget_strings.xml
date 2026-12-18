@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="widget_progress_description">Today\'s habit progress</string>
-    <string name="widget_heatmap_description">Habit activity for the last thirteen weeks</string>
+    <string name="widget_label_today">FLUX Today</string>
+    <string name="widget_description_today">Check off today\'s habits</string>
+    <string name="widget_today_heading">Today\'s habits</string>
+    <string name="widget_status_no_habits">No habits to do</string>
 </resources>

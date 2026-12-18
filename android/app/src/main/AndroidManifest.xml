@@ -57,24 +57,9 @@
         </receiver>
 
         <receiver
-            android:name=".FluxProgressWidgetProvider"
-            android:exported="true"
-            android:label="FLUX Progress">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-                <action android:name="android.intent.action.DATE_CHANGED" />
-                <action android:name="android.intent.action.TIME_CHANGED" />
-                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
-                <action android:name="android.intent.action.BOOT_COMPLETED" />
-            </intent-filter>
-            <meta-data
-                android:name="android.appwidget.provider"
-                android:resource="@xml/flux_progress_widget_info" />
-        </receiver>
-        <receiver
             android:name=".FluxListWidgetProvider"
             android:exported="true"
-            android:label="FLUX Today">
+            android:label="@string/widget_label_today">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
                 <action android:name="android.intent.action.DATE_CHANGED" />
@@ -87,23 +72,15 @@
                 android:resource="@xml/flux_list_widget_info" />
         </receiver>
         <receiver
-            android:name=".FluxHeatmapWidgetProvider"
-            android:exported="true"
-            android:label="FLUX Heatmap">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-                <action android:name="android.intent.action.DATE_CHANGED" />
-                <action android:name="android.intent.action.TIME_CHANGED" />
-                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
-                <action android:name="android.intent.action.BOOT_COMPLETED" />
-            </intent-filter>
-            <meta-data
-                android:name="android.appwidget.provider"
-                android:resource="@xml/flux_heatmap_widget_info" />
-        </receiver>
-        <receiver
             android:name="es.antonborri.home_widget.HomeWidgetBackgroundReceiver"
             android:exported="false" />
+        <receiver
+            android:name=".FluxWidgetItemReceiver"
+            android:exported="false" />
+        <service
+            android:name=".FluxWidgetRemoteViewsService"
+            android:exported="true"
+            android:permission="android.permission.BIND_REMOTEVIEWS" />
     </application>
     <!-- Required to query activities that can process text, see:
          https://developer.android.com/training/package-visibility and
@@ -114,6 +91,16 @@
         <intent>
             <action android:name="android.intent.action.PROCESS_TEXT"/>
             <data android:mimeType="text/plain"/>
+        </intent>
+        <intent>
+            <action android:name="android.settings.APP_NOTIFICATION_SETTINGS"/>
+        </intent>
+        <intent>
+            <action android:name="android.settings.APPLICATION_DETAILS_SETTINGS"/>
+            <data android:scheme="package"/>
+        </intent>
+        <intent>
+            <action android:name="android.settings.SETTINGS"/>
         </intent>
     </queries>
 </manifest>

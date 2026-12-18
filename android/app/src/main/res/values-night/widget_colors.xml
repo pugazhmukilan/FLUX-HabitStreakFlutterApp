@@ -4,5 +4,6 @@
     <color name="widget_border">#667CC17F</color>
     <color name="widget_text">#FFF0F4EF</color>
     <color name="widget_muted">#FFABB6AB</color>
-    <color name="widget_accent">#FF7CC17F</color>
+    <color name="widget_accent">#FF36BA3C</color>
+    <color name="widget_divider">#40808080</color>
 </resources>

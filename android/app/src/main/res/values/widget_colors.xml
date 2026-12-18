@@ -4,5 +4,14 @@
     <color name="widget_border">#3343A047</color>
     <color name="widget_text">#FF243024</color>
     <color name="widget_muted">#FF697469</color>
-    <color name="widget_accent">#FF43A047</color>
+    <color name="widget_accent">#FF36BA3C</color>
+    <color name="widget_divider">#40808080</color>
+    <color name="widget_app_light_background">#FFFAFFFA</color>
+    <color name="widget_app_light_border">#3343A047</color>
+    <color name="widget_app_light_text">#FF243024</color>
+    <color name="widget_app_light_muted">#FF697469</color>
+    <color name="widget_app_dark_background">#FF202620</color>
+    <color name="widget_app_dark_border">#667CC17F</color>
+    <color name="widget_app_dark_text">#FFF0F4EF</color>
+    <color name="widget_app_dark_muted">#FFABB6AB</color>
 </resources>

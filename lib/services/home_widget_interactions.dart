@@ -104,7 +104,7 @@ Future<void> _runWidgetActionWithoutMainIsolate(Uri uri) async {
     }
     final state = bloc.state;
     if (state is HabitLoaded) {
-      await syncHomeWidgets(state, renderHeatmap: false);
+      await syncHomeWidgets(state);
     } else {
       throw StateError('FLUX did not produce refreshed widget data.');
     }

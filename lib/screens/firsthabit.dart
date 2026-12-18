@@ -5,6 +5,7 @@ import 'package:track/screens/home.dart';
 import 'package:track/Models/habithive.dart';
 import 'package:track/services/notification_service.dart';
 import 'package:track/theme/colors.dart';
+import 'package:track/widgets/app_notification.dart';
 import 'package:track/widgets/nextbutton.dart';
 import 'package:track/widgets/reminder_picker.dart';
 import 'package:track/widgets/weekday_selector.dart';
@@ -185,8 +186,18 @@ class _FirstHabitState extends State<FirstHabit> {
                               ..sort();
                             final reminder = reminderMinutes;
                             if (reminder != null) {
-                              await NotificationService.instance
-                                  .ensurePermissions();
+                              try {
+                                await NotificationService.instance
+                                    .ensurePermissions();
+                              } catch (error) {
+                                if (context.mounted) {
+                                  AppNotification.show(
+                                    context,
+                                    'Could not check notification permission: $error',
+                                    type: AppNotificationType.error,
+                                  );
+                                }
+                              }
                             }
                             if (!context.mounted) {
                               return;

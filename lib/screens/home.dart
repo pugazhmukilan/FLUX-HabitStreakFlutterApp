@@ -222,7 +222,47 @@ class _HomeState extends State<Home> {
                 // --- 3. HABITS LIST ---
                 Expanded(
                   child: habitEntries.isEmpty
-                      ? Center(child: Text("No Habits Found. Add a new one!"))
+                      ? Center(
+                          child: Padding(
+                            padding: const EdgeInsets.all(24),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.checklist_rounded,
+                                  size: 40,
+                                  color: Theme.of(
+                                    context,
+                                  ).colorScheme.primary.withValues(alpha: 0.6),
+                                ),
+                                const SizedBox(height: 12),
+                                Text(
+                                  'No habits added yet',
+                                  style: TextStyle(
+                                    fontFamily: 'schibstedGrotesk',
+                                    fontSize: 17,
+                                    fontWeight: FontWeight.w600,
+                                    color: Theme.of(
+                                      context,
+                                    ).colorScheme.onSurface,
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  'Add a habit to start tracking your progress.',
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    fontFamily: 'schibstedGrotesk',
+                                    fontSize: 13,
+                                    color: Theme.of(
+                                      context,
+                                    ).colorScheme.onSurfaceVariant,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        )
                       : ListView.separated(
                           itemCount: habitEntries.length,
                           separatorBuilder: (context, index) {

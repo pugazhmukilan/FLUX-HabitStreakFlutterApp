@@ -45,7 +45,8 @@
 - The Home habit row has no actions menu; its three-dot menu is on the Habit
   Detail AppBar. Delete hides the habit from Home and Analytics while retaining
   the record as archived, preserving history, and cancelling notifications.
-  Settings lists deleted/archived habits for restore.
+  Settings lists deleted/archived habits for restore. When no active habits
+  remain, Home shows an empty-state prompt instead of a blank list.
 - Past-day editing/backfill: tapping an eligible heatmap cell on Habit Detail
   opens a count picker from zero through that date's saved target. Edits update
   the per-habit log, global heatmap count, and current/highest streaks; future
@@ -113,17 +114,18 @@
   exact-alarm, scheduled-notification, and action receivers. iOS registers the
   matching notification category. Notification body taps open `HabitDetailPage`
   by habit ID through a global navigator key.
-- Android home-screen widgets include separate 2×2 progress, 4×2 habit-list,
-  and 4×4 heatmap/list providers. A single BLoC-state listener builds their
+- Android home-screen widgets include one resizable Today list provider showing
+  all today's scheduled active habits in a scrolling list, with a sample-data
+  picker preview. A single BLoC-state listener builds its
   snapshot in Home insertion order, including only today's scheduled active
-  habits. Native XML/RemoteViews layouts support system light/dark colors,
-  fixed row counts, recurring progress, and background checkbox actions. Widget
+  habits. Native XML/RemoteViews layouts follow the app's light/dark theme
+  (synced via `isDark` in the snapshot), with recurring progress and
+  background checkbox actions. Widget
   actions route to the live app isolate when available, otherwise initialize
   the same HabitBloc completion path in the background; per-tap IDs make
   duplicate delivery idempotent. Date/time/timezone/reboot broadcasts and a
   30-minute provider refresh prevent yesterday's snapshot from being presented
-  as today's. The 4×4 heatmap is rendered as a transparent Flutter PNG during
-  app sync and has a native bitmap fallback for background refreshes.
+  as today's.
   Device setup and battery-saver caveats are documented in
   `docs/home_widgets.md`.
 - Tests: `test/habit_recurring_test.dart` verifies recurring counts, streaks,

@@ -1,33 +1,39 @@
 package com.example.track
 
+import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
-import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.graphics.Paint
-import android.graphics.RectF
-import android.graphics.Typeface
 import android.net.Uri
 import android.text.SpannableString
 import android.text.style.StrikethroughSpan
+import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
+import android.widget.RemoteViewsService
 import androidx.core.content.ContextCompat
 import es.antonborri.home_widget.HomeWidgetBackgroundIntent
+import es.antonborri.home_widget.HomeWidgetBackgroundReceiver
 import es.antonborri.home_widget.HomeWidgetLaunchIntent
 import es.antonborri.home_widget.HomeWidgetPlugin
 import es.antonborri.home_widget.HomeWidgetProvider
 import org.json.JSONArray
 import org.json.JSONObject
-import java.io.File
 import java.time.LocalDate
 import java.util.UUID
 
+private const val HOME_WIDGET_PREFERENCES = "HomeWidgetPreferences"
+private const val SNAPSHOT_KEY = "flux_snapshot"
+private const val ITEM_OPERATION = "flux_widget_operation"
+private const val ITEM_HABIT_ID = "flux_widget_habit_id"
+private const val ITEM_POSITION = "flux_widget_position"
+private const val SCROLL_POSITION_PREFIX = "flux_widget_scroll_position_"
+private const val OPERATION_COMPLETE = "complete"
+private const val OPERATION_OPEN = "open"
+
 abstract class FluxBaseWidgetProvider : HomeWidgetProvider() {
     protected abstract val layoutId: Int
-    protected abstract val mode: WidgetMode
 
     override fun onUpdate(
         context: Context,
@@ -35,66 +41,107 @@ abstract class FluxBaseWidgetProvider : HomeWidgetProvider() {
         appWidgetIds: IntArray,
         widgetData: SharedPreferences,
     ) {
-        val source = widgetData.getString("flux_snapshot", null)
-        val snapshot = source?.let { runCatching { JSONObject(it) }.getOrNull() }
-        if (snapshot == null) {
-            val launch = HomeWidgetLaunchIntent.getActivity(context, MainActivity::class.java)
-            appWidgetIds.forEach { id ->
-                val views = RemoteViews(context.packageName, layoutId)
-                val statusId = if (mode == WidgetMode.PROGRESS) {
-                    R.id.progress_status
-                } else {
-                    R.id.widget_status
-                }
-                views.setTextViewText(statusId, "Open FLUX to get started")
-                views.setViewVisibility(statusId, View.VISIBLE)
-                views.setOnClickPendingIntent(R.id.widget_root, launch)
-                if (mode == WidgetMode.PROGRESS) {
-                    views.setViewVisibility(R.id.progress_ring, View.GONE)
-                } else {
-                    views.setViewVisibility(R.id.widget_row_1, View.GONE)
-                    views.setViewVisibility(R.id.widget_row_2, View.GONE)
-                    views.setViewVisibility(R.id.widget_row_3, View.GONE)
-                    if (mode == WidgetMode.HEATMAP) {
-                        views.setViewVisibility(R.id.widget_row_4, View.GONE)
-                        views.setViewVisibility(R.id.widget_heatmap, View.GONE)
-                    }
-                }
-                appWidgetManager.updateAppWidget(id, views)
-            }
-            return
-        }
-        val isCurrentDay = snapshot.optString("date") == LocalDate.now().toString()
-        if (!isCurrentDay) {
-            val refresh = HomeWidgetBackgroundIntent.getBroadcast(
-                context,
-                Uri.parse("flux://refresh"),
-            )
-            val currentDate = LocalDate.now().toString()
-            if (widgetData.getString("flux_refresh_requested_date", null) != currentDate) {
-                widgetData.edit().putString("flux_refresh_requested_date", currentDate).apply()
-                refresh.send()
-            }
-            appWidgetIds.forEach { id ->
-                val views = RemoteViews(context.packageName, layoutId)
-                val launch = HomeWidgetLaunchIntent.getActivity(
+        updateWidgets(
+            context,
+            appWidgetManager,
+            appWidgetIds,
+            widgetData,
+            requestRefreshForStaleSnapshot = true,
+        )
+    }
+
+    private fun updateWidgets(
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+        appWidgetIds: IntArray,
+        widgetData: SharedPreferences,
+        requestRefreshForStaleSnapshot: Boolean,
+    ) {
+        val snapshot = widgetData.getString(SNAPSHOT_KEY, null)
+            ?.let { runCatching { JSONObject(it) }.getOrNull() }
+        val today = LocalDate.now().toString()
+        val stale = snapshot != null && snapshot.optString("date") != today
+        val isDark = snapshot?.optBoolean("isDark", true) ?: true
+        val textColor = ContextCompat.getColor(
+            context,
+            if (isDark) R.color.widget_app_dark_text else R.color.widget_app_light_text,
+        )
+        val mutedColor = ContextCompat.getColor(
+            context,
+            if (isDark) R.color.widget_app_dark_muted else R.color.widget_app_light_muted,
+        )
+
+        if (stale && requestRefreshForStaleSnapshot) {
+            val requestedDate = widgetData.getString("flux_refresh_requested_date", null)
+            if (requestedDate != today) {
+                widgetData.edit().putString("flux_refresh_requested_date", today).apply()
+                HomeWidgetBackgroundIntent.getBroadcast(
                     context,
-                    MainActivity::class.java,
-                )
-                views.setTextViewText(
-                    if (mode == WidgetMode.PROGRESS) R.id.progress_status else R.id.widget_status,
-                    "Refreshing today's habits…",
-                )
-                views.setOnClickPendingIntent(R.id.widget_root, launch)
-                appWidgetManager.updateAppWidget(id, views)
+                    Uri.parse("flux://refresh"),
+                ).send()
             }
-            return
         }
 
-        appWidgetIds.forEach { id ->
+        appWidgetIds.forEach { widgetId ->
             val views = RemoteViews(context.packageName, layoutId)
-            render(context, views, snapshot, widgetData)
-            appWidgetManager.updateAppWidget(id, views)
+            views.setInt(
+                R.id.widget_root,
+                "setBackgroundResource",
+                if (isDark) {
+                    R.drawable.flux_widget_background_dark
+                } else {
+                    R.drawable.flux_widget_background_light
+                },
+            )
+            val launchIntent = HomeWidgetLaunchIntent.getActivity(
+                context,
+                MainActivity::class.java,
+            )
+            val status = when {
+                snapshot == null -> "Open FLUX to get started"
+                stale -> "Refreshing today's habits…"
+                !snapshot.optBoolean("hasHabits") ->
+                    context.getString(R.string.widget_status_no_habits)
+                !snapshot.optBoolean("hasScheduledHabits") -> "◌ Rest day"
+                else -> ""
+            }
+            if (snapshot != null) {
+                views.setTextViewText(
+                    R.id.widget_progress,
+                    "${snapshot.optInt("doneCount")} of " +
+                        "${snapshot.optInt("totalCount")} done",
+                )
+            }
+            views.setTextColor(R.id.widget_heading, mutedColor)
+            views.setTextColor(R.id.widget_progress, mutedColor)
+            views.setTextColor(R.id.widget_status, mutedColor)
+            val listIntent = Intent(context, FluxWidgetRemoteViewsService::class.java).apply {
+                putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
+                data = Uri.parse("flux-widget://list/$widgetId")
+            }
+            views.setRemoteAdapter(R.id.widget_list, listIntent)
+            views.setEmptyView(R.id.widget_list, R.id.widget_status)
+            views.setTextViewText(R.id.widget_status, status)
+            views.setViewVisibility(
+                R.id.widget_status,
+                if (status.isEmpty()) View.GONE else View.VISIBLE,
+            )
+            views.setPendingIntentTemplate(
+                R.id.widget_list,
+                createMutableItemTemplate(context, widgetId),
+            )
+            val scrollPositionKey = "$SCROLL_POSITION_PREFIX$widgetId"
+            val scrollPosition = widgetData.getInt(scrollPositionKey, -1)
+            if (scrollPosition >= 0) {
+                views.setScrollPosition(R.id.widget_list, scrollPosition)
+                widgetData.edit().remove(scrollPositionKey).apply()
+            }
+            views.setOnClickPendingIntent(R.id.widget_heading, launchIntent)
+            views.setOnClickPendingIntent(R.id.widget_progress, launchIntent)
+            views.setOnClickPendingIntent(R.id.widget_root, launchIntent)
+
+            appWidgetManager.updateAppWidget(widgetId, views)
+            appWidgetManager.notifyAppWidgetViewDataChanged(widgetId, R.id.widget_list)
         }
     }
 
@@ -110,7 +157,13 @@ abstract class FluxBaseWidgetProvider : HomeWidgetProvider() {
                 val ids = manager.getAppWidgetIds(
                     android.content.ComponentName(context, javaClass),
                 )
-                onUpdate(context, manager, ids, HomeWidgetPlugin.getData(context))
+                updateWidgets(
+                    context,
+                    manager,
+                    ids,
+                    HomeWidgetPlugin.getData(context),
+                    requestRefreshForStaleSnapshot = false,
+                )
                 HomeWidgetBackgroundIntent.getBroadcast(
                     context,
                     Uri.parse("flux://refresh"),
@@ -119,225 +172,199 @@ abstract class FluxBaseWidgetProvider : HomeWidgetProvider() {
         }
     }
 
-    private fun render(
-        context: Context,
-        views: RemoteViews,
-        snapshot: JSONObject,
-        widgetData: SharedPreferences,
-    ) {
-        val launch = HomeWidgetLaunchIntent.getActivity(context, MainActivity::class.java)
-        views.setOnClickPendingIntent(R.id.widget_root, launch)
-        views.setViewVisibility(R.id.widget_status, View.GONE)
-
-        val habits = snapshot.optJSONArray("habits") ?: JSONArray()
-        val done = snapshot.optInt("doneCount")
-        val total = snapshot.optInt("totalCount")
-        val countText = "$done of $total done"
-        val hasHabits = snapshot.optBoolean("hasHabits")
-        val hasScheduled = snapshot.optBoolean("hasScheduledHabits")
-
-        when (mode) {
-            WidgetMode.PROGRESS -> {
-                val bitmap = progressBitmap(context, done, total)
-                views.setImageViewBitmap(R.id.progress_ring, bitmap)
-                val status = when {
-                    !hasHabits -> "Add your first habit"
-                    !hasScheduled -> "◌ Rest day"
-                    else -> "🔥 ${snapshot.optInt("bestStreak")}"
-                }
-                views.setTextViewText(R.id.progress_status, status)
-                views.setOnClickPendingIntent(R.id.progress_status, launch)
+    private fun createMutableItemTemplate(context: Context, widgetId: Int): PendingIntent {
+        val flags = PendingIntent.FLAG_UPDATE_CURRENT or
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                PendingIntent.FLAG_MUTABLE
+            } else {
+                0
             }
-            else -> {
-                views.setTextViewText(
-                    R.id.widget_heading,
-                    if (mode == WidgetMode.LIST) "Today" else "FLUX",
-                )
-                views.setTextViewText(R.id.widget_progress, countText)
-                views.setOnClickPendingIntent(R.id.widget_heading, launch)
-                views.setOnClickPendingIntent(R.id.widget_progress, launch)
-
-                if (mode == WidgetMode.HEATMAP) {
-                    val imagePath = widgetData.getString("flux_heatmap", null)
-                    val renderedDate = widgetData.getString("flux_heatmap_rendered_date", null)
-                    val heatmap = if (renderedDate == LocalDate.now().toString() &&
-                        imagePath != null && File(imagePath).exists()
-                    ) {
-                        android.graphics.BitmapFactory.decodeFile(imagePath)
-                    } else {
-                        heatmapBitmap(snapshot.optJSONArray("heatmapColors"))
-                    }
-                    views.setImageViewBitmap(R.id.widget_heatmap, heatmap)
-                    views.setOnClickPendingIntent(R.id.widget_heatmap, launch)
-                }
-                renderRows(context, views, habits, hasHabits, hasScheduled, launch)
-            }
+        val intent = Intent(context, FluxWidgetItemReceiver::class.java).apply {
+            action = "com.example.track.action.WIDGET_ITEM"
+            putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
         }
+        return PendingIntent.getBroadcast(context, widgetId, intent, flags)
     }
-
-    private fun renderRows(
-        context: Context,
-        views: RemoteViews,
-        habits: JSONArray,
-        hasHabits: Boolean,
-        hasScheduled: Boolean,
-        launch: android.app.PendingIntent,
-    ) {
-        val rowCount = if (mode == WidgetMode.HEATMAP) 4 else 3
-        val capacity = if (habits.length() > rowCount) rowCount - 1 else rowCount
-        val rows = listOf(
-            RowIds(R.id.widget_row_1, R.id.widget_check_1, R.id.widget_name_1, R.id.widget_streak_1),
-            RowIds(R.id.widget_row_2, R.id.widget_check_2, R.id.widget_name_2, R.id.widget_streak_2),
-            RowIds(R.id.widget_row_3, R.id.widget_check_3, R.id.widget_name_3, R.id.widget_streak_3),
-            RowIds(R.id.widget_row_4, R.id.widget_check_4, R.id.widget_name_4, R.id.widget_streak_4),
-        )
-        val status = when {
-            !hasHabits -> "Add your first habit"
-            !hasScheduled -> "◌ Rest day"
-            else -> null
-        }
-        if (status != null) {
-            views.setTextViewText(R.id.widget_status, status)
-            views.setViewVisibility(R.id.widget_status, View.VISIBLE)
-        }
-        for (index in 0 until rowCount) {
-            val ids = rows[index]
-            when {
-                index < capacity && index < habits.length() -> {
-                    val habit = habits.optJSONObject(index)
-                    if (habit == null) {
-                        views.setViewVisibility(ids.row, View.GONE)
-                        continue
-                    }
-                    val id = habit.optString("id")
-                    val name = habit.optString("name")
-                    val count = habit.optInt("count")
-                    val target = habit.optInt("target", 1)
-                    val complete = target > 0 && count >= target
-                    val recurring = target > 1
-                    val text = when {
-                        complete -> "✓"
-                        recurring -> "$count/$target"
-                        else -> "○"
-                    }
-                    views.setViewVisibility(ids.row, View.VISIBLE)
-                    views.setTextViewText(ids.check, text)
-                    views.setTextColor(
-                        ids.check,
-                        ContextCompat.getColor(context, if (complete) R.color.widget_accent else R.color.widget_muted),
-                    )
-                    val nameText = if (complete) {
-                        SpannableString(name).apply {
-                            setSpan(StrikethroughSpan(), 0, length, 0)
-                        }
-                    } else {
-                        name
-                    }
-                    views.setTextViewText(ids.name, nameText)
-                    views.setTextColor(
-                        ids.name,
-                        ContextCompat.getColor(context, if (complete) R.color.widget_muted else R.color.widget_text),
-                    )
-                    views.setTextViewText(ids.streak, "🔥 ${habit.optInt("streak")}")
-                    val completion = HomeWidgetBackgroundIntent.getBroadcast(
-                        context,
-                        Uri.parse(
-                            "flux://complete?habitId=$id&actionId=${UUID.randomUUID().toString().replace("-", "")}",
-                        ),
-                    )
-                    val openHabit = HomeWidgetLaunchIntent.getActivity(
-                        context,
-                        MainActivity::class.java,
-                    )
-                    views.setOnClickPendingIntent(ids.check, completion)
-                    views.setOnClickPendingIntent(ids.name, openHabit)
-                }
-                habits.length() > rowCount && index == rowCount - 1 -> {
-                    views.setViewVisibility(ids.row, View.VISIBLE)
-                    views.setViewVisibility(ids.check, View.GONE)
-                    views.setViewVisibility(ids.streak, View.GONE)
-                    views.setTextViewText(ids.name, "+${habits.length() - capacity} more")
-                    views.setTextColor(ids.name, ContextCompat.getColor(context, R.color.widget_accent))
-                    views.setOnClickPendingIntent(ids.name, launch)
-                }
-                else -> views.setViewVisibility(ids.row, View.GONE)
-            }
-        }
-    }
-
-    private fun progressBitmap(context: Context, done: Int, total: Int): Bitmap {
-        val size = 180
-        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bitmap)
-        val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = 12f
-            strokeCap = Paint.Cap.ROUND
-        }
-        val bounds = RectF(14f, 14f, size - 14f, size - 14f)
-        stroke.color = ContextCompat.getColor(context, R.color.widget_muted) and 0x44FFFFFF
-        canvas.drawArc(bounds, -90f, 360f, false, stroke)
-        if (total > 0) {
-            stroke.color = ContextCompat.getColor(context, R.color.widget_accent)
-            canvas.drawArc(bounds, -90f, 360f * done.coerceAtMost(total) / total, false, stroke)
-        }
-        val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = ContextCompat.getColor(context, R.color.widget_text)
-            textSize = 42f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            textAlign = Paint.Align.CENTER
-        }
-        canvas.drawText(if (total > 0 && done >= total) "✓" else "$done/$total", size / 2f, size / 2f + 14f, text)
-        return bitmap
-    }
-
-    private fun heatmapBitmap(colors: JSONArray?): Bitmap {
-        val cell = 18
-        val gap = 5
-        val bitmap = Bitmap.createBitmap(13 * (cell + gap), 7 * (cell + gap), Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bitmap)
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-        for (index in 0 until 91) {
-            paint.color = colors?.optInt(index, 0xFFE8F5E8.toInt()) ?: 0xFFE8F5E8.toInt()
-            val column = index / 7
-            val row = index % 7
-            val left = (column * (cell + gap)).toFloat()
-            val top = (row * (cell + gap)).toFloat()
-            canvas.drawRoundRect(
-                RectF(left, top, left + cell, top + cell),
-                4f,
-                4f,
-                paint,
-            )
-        }
-        return bitmap
-    }
-
-    private data class RowIds(
-        val row: Int,
-        val check: Int,
-        val name: Int,
-        val streak: Int,
-    )
-}
-
-enum class WidgetMode {
-    PROGRESS,
-    LIST,
-    HEATMAP,
-}
-
-class FluxProgressWidgetProvider : FluxBaseWidgetProvider() {
-    override val layoutId = R.layout.widget_progress
-    override val mode = WidgetMode.PROGRESS
 }
 
 class FluxListWidgetProvider : FluxBaseWidgetProvider() {
     override val layoutId = R.layout.widget_list
-    override val mode = WidgetMode.LIST
 }
 
-class FluxHeatmapWidgetProvider : FluxBaseWidgetProvider() {
-    override val layoutId = R.layout.widget_heatmap
-    override val mode = WidgetMode.HEATMAP
+class FluxWidgetRemoteViewsService : RemoteViewsService() {
+    override fun onGetViewFactory(intent: Intent): RemoteViewsFactory =
+        FluxWidgetRemoteViewsFactory(applicationContext)
+}
+
+private class FluxWidgetRemoteViewsFactory(
+    private val context: Context,
+) : RemoteViewsService.RemoteViewsFactory {
+    private var habits: List<WidgetHabit> = emptyList()
+    private var isDark = true
+
+    override fun onCreate() = Unit
+
+    override fun onDataSetChanged() {
+        val preferences = context.getSharedPreferences(
+            HOME_WIDGET_PREFERENCES,
+            Context.MODE_PRIVATE,
+        )
+        val source = preferences.getString(SNAPSHOT_KEY, null)
+        val snapshot = source?.let { runCatching { JSONObject(it) }.getOrNull() }
+        isDark = snapshot?.optBoolean("isDark", true) ?: true
+        if (snapshot == null || snapshot.optString("date") != LocalDate.now().toString()) {
+            habits = emptyList()
+            return
+        }
+        val jsonHabits = snapshot.optJSONArray("habits") ?: JSONArray()
+        habits = buildList {
+            for (index in 0 until jsonHabits.length()) {
+                val habit = jsonHabits.optJSONObject(index) ?: continue
+                val habitId = habit.optString("id")
+                if (habitId.isBlank()) continue
+                add(
+                    WidgetHabit(
+                        id = habitId,
+                        name = habit.optString("name"),
+                        count = habit.optInt("count"),
+                        target = habit.optInt("target", 1),
+                        streak = habit.optInt("streak"),
+                    ),
+                )
+            }
+        }
+    }
+
+    override fun onDestroy() {
+        habits = emptyList()
+    }
+
+    override fun getCount(): Int = habits.size
+
+    override fun getViewAt(position: Int): RemoteViews? {
+        val habit = habits.getOrNull(position) ?: return null
+        val views = RemoteViews(context.packageName, R.layout.widget_habit_row)
+        val complete = habit.target > 0 && habit.count >= habit.target
+        val recurring = habit.target > 1 && !complete
+        val textColor = ContextCompat.getColor(
+            context,
+            if (isDark) R.color.widget_app_dark_text else R.color.widget_app_light_text,
+        )
+        val mutedColor = ContextCompat.getColor(
+            context,
+            if (isDark) R.color.widget_app_dark_muted else R.color.widget_app_light_muted,
+        )
+        if (recurring) {
+            views.setViewVisibility(R.id.widget_checkbox_icon, View.GONE)
+            views.setViewVisibility(R.id.widget_checkbox_count, View.VISIBLE)
+            views.setTextViewText(
+                R.id.widget_checkbox_count,
+                "${habit.count}/${habit.target}",
+            )
+            views.setTextViewTextSize(
+                R.id.widget_checkbox_count,
+                TypedValue.COMPLEX_UNIT_SP,
+                12f,
+            )
+            views.setTextColor(
+                R.id.widget_checkbox_count,
+                mutedColor,
+            )
+        } else {
+            views.setViewVisibility(R.id.widget_checkbox_icon, View.VISIBLE)
+            views.setViewVisibility(R.id.widget_checkbox_count, View.GONE)
+            views.setImageViewResource(
+                R.id.widget_checkbox_icon,
+                if (complete) {
+                    R.drawable.widget_check_circle
+                } else if (isDark) {
+                    R.drawable.widget_circle_outline_dark
+                } else {
+                    R.drawable.widget_circle_outline_light
+                },
+            )
+        }
+        val name = if (complete) {
+            SpannableString(habit.name).apply {
+                setSpan(StrikethroughSpan(), 0, length, 0)
+            }
+        } else {
+            habit.name
+        }
+        views.setTextViewText(R.id.widget_habit_name, name)
+        views.setTextColor(
+            R.id.widget_habit_name,
+            if (complete) mutedColor else textColor,
+        )
+        views.setTextViewText(R.id.widget_streak, habit.streak.toString())
+        views.setTextColor(R.id.widget_streak, mutedColor)
+        views.setOnClickFillInIntent(
+            R.id.widget_checkbox,
+            Intent().putExtra(ITEM_OPERATION, OPERATION_COMPLETE)
+                .putExtra(ITEM_HABIT_ID, habit.id)
+                .putExtra(ITEM_POSITION, position),
+        )
+        views.setOnClickFillInIntent(
+            R.id.widget_habit_name,
+            Intent().putExtra(ITEM_OPERATION, OPERATION_OPEN),
+        )
+        return views
+    }
+
+    override fun getLoadingView(): RemoteViews? = null
+
+    override fun getViewTypeCount(): Int = 1
+
+    override fun getItemId(position: Int): Long {
+        val id = habits.getOrNull(position)?.id ?: return position.toLong()
+        return runCatching { java.lang.Long.parseUnsignedLong(id.takeLast(16), 16) }
+            .getOrElse { id.hashCode().toLong() }
+    }
+
+    override fun hasStableIds(): Boolean = true
+}
+
+private data class WidgetHabit(
+    val id: String,
+    val name: String,
+    val count: Int,
+    val target: Int,
+    val streak: Int,
+)
+
+class FluxWidgetItemReceiver : android.content.BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        when (intent.getStringExtra(ITEM_OPERATION)) {
+            OPERATION_COMPLETE -> {
+                val habitId = intent.getStringExtra(ITEM_HABIT_ID) ?: return
+                val widgetId = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, -1)
+                val position = intent.getIntExtra(ITEM_POSITION, -1)
+                if (widgetId >= 0 && position >= 0) {
+                    context.getSharedPreferences(
+                        HOME_WIDGET_PREFERENCES,
+                        Context.MODE_PRIVATE,
+                    ).edit()
+                        .putInt("$SCROLL_POSITION_PREFIX$widgetId", position)
+                        .apply()
+                }
+                val actionId = UUID.randomUUID().toString().replace("-", "")
+                val uri = Uri.Builder()
+                    .scheme("flux")
+                    .authority("complete")
+                    .appendQueryParameter("habitId", habitId)
+                    .appendQueryParameter("actionId", actionId)
+                    .build()
+                context.sendBroadcast(
+                    Intent(context, HomeWidgetBackgroundReceiver::class.java).apply {
+                        action = "es.antonborri.home_widget.action.BACKGROUND"
+                        data = uri
+                    },
+                )
+            }
+            OPERATION_OPEN -> HomeWidgetLaunchIntent.getActivity(
+                context,
+                MainActivity::class.java,
+            ).send()
+        }
+    }
 }

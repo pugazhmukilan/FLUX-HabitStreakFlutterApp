@@ -174,9 +174,14 @@ class MyApp extends StatelessWidget {
           listeners: [
             BlocListener<HabitBloc, HabitState>(
               listenWhen: (_, current) => current is HabitLoaded,
-              listener: (_, state) {
+              listener: (context, state) {
                 if (state is HabitLoaded) {
-                  unawaited(_syncHomeWidgets(state));
+                  unawaited(
+                    _syncHomeWidgets(
+                      state,
+                      isDark: context.read<ThemeBloc>().state is ThemeDark,
+                    ),
+                  );
                 }
               },
             ),
@@ -200,9 +205,12 @@ class MyApp extends StatelessWidget {
     );
   }
 
-  Future<void> _syncHomeWidgets(HabitLoaded state) async {
+  Future<void> _syncHomeWidgets(
+    HabitLoaded state, {
+    required bool isDark,
+  }) async {
     try {
-      await syncHomeWidgets(state);
+      await syncHomeWidgets(state, isDark: isDark);
     } catch (error, stackTrace) {
       debugPrint('Could not refresh FLUX home widgets: $error');
       debugPrintStack(stackTrace: stackTrace);
