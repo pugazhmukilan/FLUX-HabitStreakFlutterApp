@@ -145,36 +145,58 @@ class NotificationService implements HabitReminderScheduler {
       return false;
     }
 
-    try {
-      if (defaultTargetPlatform == TargetPlatform.android) {
-        final androidPlugin = _plugin
-            .resolvePlatformSpecificImplementation<
-              AndroidFlutterLocalNotificationsPlugin
-            >();
-        final notifications =
-            await androidPlugin?.requestNotificationsPermission() ?? true;
-        final exact = await androidPlugin?.requestExactAlarmsPermission();
-        _useExactAlarms =
-            exact ??
-            await androidPlugin?.canScheduleExactNotifications() ??
-            false;
-        return notifications;
-      }
-
-      final iosPlugin = _plugin
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      final androidPlugin = _plugin
           .resolvePlatformSpecificImplementation<
-            IOSFlutterLocalNotificationsPlugin
+            AndroidFlutterLocalNotificationsPlugin
           >();
-      return await iosPlugin?.requestPermissions(
-            alert: true,
-            badge: false,
-            sound: true,
-          ) ??
-          false;
-    } catch (_) {
-      // A permission failure must not stop the habit from being saved.
+      if (androidPlugin == null) {
+        return false;
+      }
+      var notificationsEnabled =
+          await androidPlugin.areNotificationsEnabled() ?? false;
+      if (!notificationsEnabled) {
+        await androidPlugin.requestNotificationsPermission();
+        notificationsEnabled =
+            await androidPlugin.areNotificationsEnabled() ?? false;
+      }
+      if (!notificationsEnabled) {
+        return false;
+      }
+      final exact = await androidPlugin.requestExactAlarmsPermission();
+      _useExactAlarms =
+          exact ?? await androidPlugin.canScheduleExactNotifications() ?? false;
+      return notificationsEnabled;
+    }
+
+    final iosPlugin = _plugin
+        .resolvePlatformSpecificImplementation<
+          IOSFlutterLocalNotificationsPlugin
+        >();
+    return await iosPlugin?.requestPermissions(
+          alert: true,
+          badge: false,
+          sound: true,
+        ) ??
+        false;
+  }
+
+  Future<bool> openAppNotificationSettings() async {
+    if (!_supported || !_initialized) {
       return false;
     }
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      final androidPlugin = _plugin
+          .resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin
+          >();
+      return await androidPlugin?.openAppNotificationSettings() ?? false;
+    }
+    final iosPlugin = _plugin
+        .resolvePlatformSpecificImplementation<
+          IOSFlutterLocalNotificationsPlugin
+        >();
+    return await iosPlugin?.openAppNotificationSettings() ?? false;
   }
 
   @override

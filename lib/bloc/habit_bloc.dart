@@ -29,11 +29,15 @@ class HabitBloc extends Bloc<HabitEvent, HabitState> {
   late final Future<void> _dataReady;
   Future<void> _completionQueue = Future<void>.value();
 
-  HabitBloc({HabitReminderScheduler? scheduler})
-    : reminderScheduler = scheduler ?? NotificationService.instance,
-      super(HabitInitial()) {
+  HabitBloc({
+    HabitReminderScheduler? scheduler,
+    bool resyncRemindersOnStart = true,
+  }) : reminderScheduler = scheduler ?? NotificationService.instance,
+       super(HabitInitial()) {
     _dataReady = _initializeHabitData();
-    unawaited(_resyncAllReminders());
+    if (resyncRemindersOnStart) {
+      unawaited(_resyncAllReminders());
+    }
 
     on<GetHabit>((event, emit) async {
       await _dataReady;
@@ -561,6 +565,31 @@ class HabitBloc extends Bloc<HabitEvent, HabitState> {
       });
     });
 
+    on<ApplyWidgetCompletion>((event, emit) {
+      return _serializeCompletion(() async {
+        try {
+          await _dataReady;
+          await _applyWidgetCompletion(event.habitId, event.actionId);
+          await _refreshForToday();
+          final snapshot = _loadSnapshot();
+          emit(
+            HabitLoaded(
+              habits: snapshot.habits,
+              heatmapEntries: snapshot.heatmapEntries,
+              todayLogs: snapshot.todayLogs,
+            ),
+          );
+          if (!event.completed.isCompleted) {
+            event.completed.complete();
+          }
+        } catch (error, stackTrace) {
+          if (!event.completed.isCompleted) {
+            event.completed.completeError(error, stackTrace);
+          }
+        }
+      });
+    });
+
     on<CompleteHabitToTarget>(
       (event, emit) => _serializeCompletion(() async {
         await _dataReady;
@@ -604,6 +633,12 @@ class HabitBloc extends Bloc<HabitEvent, HabitState> {
   Future<void> applyReminderAction(ReminderAction action) async {
     final completed = Completer<void>();
     add(ApplyReminderCompletion(action, completed));
+    await completed.future;
+  }
+
+  Future<void> applyWidgetCompletion(String habitId, String actionId) async {
+    final completed = Completer<void>();
+    add(ApplyWidgetCompletion(habitId, actionId, completed));
     await completed.future;
   }
 
@@ -833,6 +868,9 @@ class HabitBloc extends Bloc<HabitEvent, HabitState> {
       await _reconcileHeatmapDate(day);
       return;
     }
+    if (actionId != null && current.count >= current.target) {
+      return;
+    }
     final nextCount = current.count < current.target
         ? current.count + 1
         : current.count;
@@ -856,6 +894,26 @@ class HabitBloc extends Bloc<HabitEvent, HabitState> {
         processedActionIds: processedActionIds,
       ),
     );
+  }
+
+  Future<void> _applyWidgetCompletion(String habitId, String actionId) async {
+    Habit? habit;
+    String? habitName;
+    for (final entry in habitBox.toMap().entries) {
+      if (entry.value.habitId == habitId) {
+        habitName = entry.key.toString();
+        habit = entry.value;
+        break;
+      }
+    }
+    if (habit == null || habitName == null || habit.archived) {
+      return;
+    }
+    final today = _today();
+    if (!habit.isScheduledOn(today)) {
+      return;
+    }
+    await _incrementOnDate(habitName, habit, today, actionId: actionId);
   }
 
   Future<void> _applyReminderCompletion(ReminderAction action) async {

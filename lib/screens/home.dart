@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:track/Models/habithive.dart';
 import 'package:track/bloc/habit_bloc.dart';
-import 'package:track/services/notification_service.dart';
 import 'package:track/theme/colors.dart';
 import 'package:track/widgets/newhabitbutton.dart';
 import 'package:track/widgets/habit_celebration.dart';
@@ -14,6 +13,7 @@ import 'package:track/screens/habit_detail.dart';
 import 'package:track/screens/settings.dart';
 import 'package:track/widgets/adaptive_contribution_heatmap.dart';
 import 'package:track/widgets/app_notification.dart';
+import 'package:track/widgets/notification_permission_dialog.dart';
 
 class Home extends StatefulWidget {
   const Home({super.key});
@@ -194,12 +194,13 @@ class _HomeState extends State<Home> {
                                       reminderMinutes,
                                     ) async {
                                       if (reminderMinutes != null) {
-                                        await NotificationService.instance
-                                            .ensurePermissions();
+                                        if (!await requestReminderNotificationPermission(
+                                          context,
+                                        )) {
+                                          return;
+                                        }
                                       }
-                                      if (!context.mounted) {
-                                        return;
-                                      }
+                                      if (!context.mounted) return;
                                       context.read<HabitBloc>().add(
                                         AddHabit(
                                           newHabit,
@@ -222,8 +223,21 @@ class _HomeState extends State<Home> {
                 Expanded(
                   child: habitEntries.isEmpty
                       ? Center(child: Text("No Habits Found. Add a new one!"))
-                      : ListView.builder(
+                      : ListView.separated(
                           itemCount: habitEntries.length,
+                          separatorBuilder: (context, index) {
+                            final theme = Theme.of(context);
+                            final isDark = theme.brightness == Brightness.dark;
+                            return Divider(
+                              height: _compactView ? 4 : 12,
+                              thickness: 0.7,
+                              indent: 16,
+                              endIndent: 16,
+                              color: theme.colorScheme.onSurface.withValues(
+                                alpha: isDark ? 0.2 : 0.12,
+                              ),
+                            );
+                          },
                           itemBuilder: (context, index) {
                             final habitEntry = habitEntries[index];
                             final habitName = habitEntry.key;
@@ -244,6 +258,10 @@ class _HomeState extends State<Home> {
 
                             return ListTile(
                               isThreeLine: !_compactView,
+                              visualDensity: _compactView
+                                  ? const VisualDensity(vertical: -2)
+                                  : VisualDensity.standard,
+                              minVerticalPadding: _compactView ? 0 : 4,
                               title: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [

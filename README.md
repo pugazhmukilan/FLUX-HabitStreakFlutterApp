@@ -38,6 +38,7 @@ FLUX is designed for people who want a simple way to stay consistent without a c
 - **Daily progress and streaks**: Recurring habits show progress such as `2/3`. The heatmap marks a day after the first completion, while streaks grow only when you reach that day's full target. Partial progress today does not break an existing streak; a past scheduled day left partial does.
 - **Archive and restore**: Archive habits you no longer track without losing their history. Restore them later, or start fresh if you add an archived habit again.
 - **Compact Home view**: Hide schedule, reminder, and streak details when you want to see more habits at once.
+- **Android home-screen widgets**: Add a 2×2 progress widget, a 4×2 daily habit checklist, or a 4×4 heatmap with a checklist. Check-ins use the same completion rules as the app, including recurring `count/target` progress. See [Android home-screen widgets](docs/home_widgets.md) for setup and device limitations.
 - **Light and dark themes**: Choose the appearance that is comfortable for you; your theme preference is saved.
 - **Encrypted backup and restore**: Export your data to a `.fluxbackup` file protected by a passphrase, then import it on another device. Import replaces the app's current data after a clear confirmation, so export a backup first if you want to keep the current data.
 - **On-device storage**: Habits and progress are saved locally, so you can use FLUX without creating an account or relying on cloud sync.
@@ -84,7 +85,7 @@ FLUX is designed for people who want a simple way to stay consistent without a c
 - **`lib/widgets/`**: Reusable interface components such as habit controls, weekday selection, and reminder pickers.
 - **`lib/bloc/`**: Habit and theme state management and application logic.
 - **`lib/Models/`**: Habit data models and analytics calculations.
-- **`lib/services/`**: Local backup and notification scheduling services.
+- **`lib/services/`**: Local backup, notification scheduling, and Android home-widget services.
 - **Local persistence**: Hive stores habits, completion logs, and heatmap data; SharedPreferences stores simple preferences such as the theme.
 
 ## 🚀 Getting Started

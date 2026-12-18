@@ -1,6 +1,7 @@
 import 'package:contribution_heatmap/contribution_heatmap.dart';
 import 'package:flutter/material.dart';
 import 'package:track/theme/colors.dart';
+import 'package:track/theme/heatmap_colors.dart';
 
 class AdaptiveContributionHeatmap extends StatelessWidget {
   const AdaptiveContributionHeatmap({
@@ -90,22 +91,6 @@ class _HeatmapDatePainter extends CustomPainter {
   static const double _cellSize = 24;
   static const double _cellSpacing = 3;
   static const double _padding = 16;
-  // The package exposes one date-label color for every cell, so mirror its
-  // green scale here.
-  static const List<Color> _greenPalette = [
-    Color(0xFFE8F5E8),
-    Color(0xFFC8E6C9),
-    Color(0xFFA5D6A7),
-    Color(0xFF81C784),
-    Color(0xFF66BB6A),
-    Color(0xFF4CAF50),
-    Color(0xFF43A047),
-    Color(0xFF388E3C),
-    Color(0xFF2E7D32),
-    Color(0xFF1B5E20),
-    Color(0xFF0D4F14),
-  ];
-
   @override
   void paint(Canvas canvas, Size size) {
     final monthLabelPainter = TextPainter(
@@ -183,12 +168,7 @@ class _HeatmapDatePainter extends CustomPainter {
   }
 
   Color _colorForValue(int value) {
-    if (_maximumValue <= 0 || value <= 0) {
-      return _greenPalette.first;
-    }
-    final intensity = (value / _maximumValue).clamp(0.0, 1.0);
-    final colorIndex = (intensity * 10).round().clamp(0, 10);
-    return _greenPalette[colorIndex];
+    return heatmapColorForValue(value, maximumValue: _maximumValue);
   }
 
   Color _bestContrastColor(Color background) {

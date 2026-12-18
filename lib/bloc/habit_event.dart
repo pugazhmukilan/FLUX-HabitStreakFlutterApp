@@ -81,6 +81,14 @@ final class ApplyReminderCompletion extends HabitEvent {
   ApplyReminderCompletion(this.action, this.completed);
 }
 
+final class ApplyWidgetCompletion extends HabitEvent {
+  final String habitId;
+  final String actionId;
+  final Completer<void> completed;
+
+  ApplyWidgetCompletion(this.habitId, this.actionId, this.completed);
+}
+
 final class CompleteHabitToTarget extends HabitEvent {
   final String habitName;
 

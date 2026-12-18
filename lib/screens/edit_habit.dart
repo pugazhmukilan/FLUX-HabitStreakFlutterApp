@@ -7,6 +7,7 @@ import 'package:track/theme/colors.dart';
 import 'package:track/widgets/reminder_picker.dart';
 import 'package:track/widgets/weekday_selector.dart';
 import 'package:track/widgets/app_notification.dart';
+import 'package:track/widgets/notification_permission_dialog.dart';
 
 class EditHabitPage extends StatefulWidget {
   const EditHabitPage({
@@ -96,7 +97,14 @@ class _EditHabitPageState extends State<EditHabitPage> {
     AppNotification.show(context, 'That reminder time is already added.');
   }
 
-  void _save() {
+  Future<void> _save() async {
+    if (_reminders.isNotEmpty &&
+        !await requestReminderNotificationPermission(context)) {
+      return;
+    }
+    if (!mounted) {
+      return;
+    }
     context.read<HabitBloc>().add(
       UpdateHabit(
         currentName: widget.habitName,

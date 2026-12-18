@@ -163,6 +163,62 @@ void main() {
     expect(find.textContaining('was deleted'), findsOneWidget);
   });
 
+  testWidgets('Home separates habit tiles and compact mode tightens spacing', (
+    tester,
+  ) async {
+    final today = DateTime.now();
+    await habitBox.put(
+      'Walk',
+      Habit(isDone: false, lastUpdated: today, lastStreakUpdate: today),
+    );
+    final bloc = HabitBloc(scheduler: const NoopReminderScheduler());
+    addTearDown(bloc.close);
+    final loaded = bloc.stream.firstWhere((state) => state is HabitLoaded);
+
+    await tester.pumpWidget(
+      BlocProvider.value(
+        value: bloc,
+        child: MaterialApp(
+          theme: ThemeData(
+            colorScheme: const ColorScheme.light(onSurface: Colors.black),
+          ),
+          home: const Home(),
+        ),
+      ),
+    );
+    await loaded;
+    await tester.pump();
+    await tester.pump();
+
+    expect(find.byType(ListTile), findsNWidgets(2));
+    expect(find.byType(Divider), findsOneWidget);
+    final lightDividerColor = tester
+        .widget<Divider>(find.byType(Divider))
+        .color;
+    final normalHeight = tester.getSize(find.byType(ListTile).first).height;
+
+    await tester.tap(find.byTooltip('Compact view'));
+    await tester.pumpAndSettle();
+    final compactHeight = tester.getSize(find.byType(ListTile).first).height;
+    expect(compactHeight, lessThan(normalHeight));
+    expect(find.byType(Divider), findsOneWidget);
+
+    await tester.pumpWidget(
+      BlocProvider.value(
+        value: bloc,
+        child: MaterialApp(
+          theme: ThemeData(
+            colorScheme: const ColorScheme.dark(onSurface: Colors.white),
+          ),
+          home: const Home(),
+        ),
+      ),
+    );
+    await tester.pump();
+    final darkDividerColor = tester.widget<Divider>(find.byType(Divider)).color;
+    expect(darkDividerColor, isNot(lightDividerColor));
+  });
+
   testWidgets('recurring habit progress is visible and undo restores count', (
     tester,
   ) async {

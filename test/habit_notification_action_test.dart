@@ -231,6 +231,53 @@ void main() {
     expect(heatmapBox.isEmpty, isTrue);
   });
 
+  test(
+    'widget actions use the shared capped and idempotent completion path',
+    () async {
+      final today = DateTime.now();
+      final day = DateTime(today.year, today.month, today.day);
+      const habitId = 'fedcba9876543210fedcba9876543210';
+      await habitBox.put(
+        'Practice',
+        Habit(
+          isDone: false,
+          lastUpdated: day,
+          lastStreakUpdate: day,
+          habitId: habitId,
+          reminders: [
+            HabitReminder(timeMinutes: 480),
+            HabitReminder(timeMinutes: 720),
+          ],
+        ),
+      );
+      final bloc = HabitBloc(scheduler: const NoopReminderScheduler());
+      addTearDown(bloc.close);
+      final firstActionId = List.filled(32, 'a').join();
+      final secondActionId = List.filled(32, 'b').join();
+      final thirdActionId = List.filled(32, 'c').join();
+
+      await bloc.applyWidgetCompletion(habitId, firstActionId);
+      expect(
+        HabitDayLog.fromStorage(
+          logBox.get(_logKey('Practice', day)),
+          date: day,
+        ).count,
+        1,
+      );
+
+      await bloc.applyWidgetCompletion(habitId, secondActionId);
+      await bloc.applyWidgetCompletion(habitId, thirdActionId);
+      final log = HabitDayLog.fromStorage(
+        logBox.get(_logKey('Practice', day)),
+        date: day,
+      );
+      expect(log.count, 2);
+      expect(log.target, 2);
+      expect(log.processedActionIds, {firstActionId, secondActionId});
+      expect(heatmapBox.get(_dateKey(day)), 1);
+    },
+  );
+
   test('late-night action credits the prior scheduled day after midnight', () {
     final response = NotificationResponse(
       id: 700 + DateTime.monday - 1,

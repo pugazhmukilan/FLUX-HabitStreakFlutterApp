@@ -113,6 +113,19 @@
   exact-alarm, scheduled-notification, and action receivers. iOS registers the
   matching notification category. Notification body taps open `HabitDetailPage`
   by habit ID through a global navigator key.
+- Android home-screen widgets include separate 2×2 progress, 4×2 habit-list,
+  and 4×4 heatmap/list providers. A single BLoC-state listener builds their
+  snapshot in Home insertion order, including only today's scheduled active
+  habits. Native XML/RemoteViews layouts support system light/dark colors,
+  fixed row counts, recurring progress, and background checkbox actions. Widget
+  actions route to the live app isolate when available, otherwise initialize
+  the same HabitBloc completion path in the background; per-tap IDs make
+  duplicate delivery idempotent. Date/time/timezone/reboot broadcasts and a
+  30-minute provider refresh prevent yesterday's snapshot from being presented
+  as today's. The 4×4 heatmap is rendered as a transparent Flutter PNG during
+  app sync and has a native bitmap fallback for background refreshes.
+  Device setup and battery-saver caveats are documented in
+  `docs/home_widgets.md`.
 - Tests: `test/habit_recurring_test.dart` verifies recurring counts, streaks,
   target changes, undo, and idempotent legacy-log migration;
   `test/local_backup_service_test.dart` verifies recurring and legacy backup
@@ -142,7 +155,9 @@
 - Android may defer inexact reminders under battery optimization. iOS allows at
   most 64 pending notifications; changes that would exceed the limit are rejected
   with a user-facing explanation. Weekly reminders are not suppressed when the
-  habit was already completed that day.
+  habit was already completed that day. Android can suppress all reminders when
+  app notifications are disabled in system settings; adding/editing reminders
+  now checks permission, blocks a silent save, and offers a direct settings link.
 - `lib/Models/habithive.g.dart` is hand-patched to keep backward-compatible defaults for fields 0-5. Re-running `build_runner` regenerates it without those defaults; restore them afterward or migrate old records.
 
 ## Android Build Configuration
